@@ -3,12 +3,19 @@
   "main": "src/worker.py",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["python_workers"],
-
   "observability": { "enabled": true },
 
   "env": {
     "dev": {
-      "workers_dev": true
+      "workers_dev": true,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "gitrepo-shortener-dev",
+          "database_id": "b202ed2b-fbee-4228-a353-4d79f7d25870",
+          "migrations_dir": "migrations"
+        }
+      ]
     }
   }
 }
