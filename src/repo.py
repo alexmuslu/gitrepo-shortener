@@ -1,4 +1,8 @@
+import re
+
 PREFIX = "https://github.com/"
+OWNER = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}")
+NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 
 
 def parse_repo(text: str) -> str | None:
@@ -13,6 +17,6 @@ def parse_repo(text: str) -> str | None:
         return None
     owner = parts[0]
     name = parts[1].removesuffix(".git")
-    if not owner or not name:
+    if not OWNER.fullmatch(owner) or not NAME.fullmatch(name):
         return None
     return f"{owner}/{name}"
