@@ -30,6 +30,10 @@ class FakeStatement:
         rows = self.conn.execute(self.sql, self.args).fetchall()
         return rows[0][column] if rows else None
 
+    async def run(self):
+        self.conn.execute(self.sql, self.args)
+        self.conn.commit()
+
 
 @pytest.fixture
 def db():
