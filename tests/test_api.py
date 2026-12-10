@@ -51,3 +51,19 @@ def test_errors(client, url, status):
     response = create(client, url)
     assert response.status_code == status
     assert isinstance(response.json()["detail"], str)
+
+def test_repo_is_returned_as_saved(client):
+    create(client, "https://github.com/torvalds/linux")
+    response = create(client, "https://github.com/Torvalds/Linux")
+    assert response.json()["repo"] == "torvalds/linux"
+
+
+def test_follow_link(client):
+    code = create(client, "https://github.com/torvalds/linux").json()["code"]
+    response = client.get(f"/{code}", follow_redirects=False)
+    assert response.status_code == 302
+    assert response.headers["location"] == "https://github.com/torvalds/linux"
+
+
+def test_unknown_code(client):
+    assert client.get("/zzzzz9").status_code == 404

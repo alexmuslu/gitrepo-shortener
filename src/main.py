@@ -1,7 +1,8 @@
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
-from links import find_code, get_or_create_code
+from links import find_code, find_repo, get_or_create_code
 from repo import GitHubUnavailable, parse_repo, repo_exists
 
 app = FastAPI()
@@ -58,4 +59,14 @@ async def create_link(
             raise HTTPException(404, f"No public repo at github.com/{repo}")
         code = await get_or_create_code(db, repo)
 
-    return Link(code=code, repo=repo, short_url=f"{request.base_url}{code}")
+    saved_repo = await find_repo(db, code)
+    return Link(code=code, repo=saved_repo, short_url=f"{request.base_url}{code}")
+
+
+# Keep this route last: "/{code}" matches every single-part path.
+@app.get("/{code}")
+async def follow_link(code: str, db=Depends(get_db)):
+    repo = await find_repo(db, code)
+    if repo is None:
+        raise HTTPException(404, "This short link does not exist")
+    return RedirectResponse(f"https://github.com/{repo}", status_code=302)
