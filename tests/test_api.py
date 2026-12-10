@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app, get_db, get_fetch
+from main import app, get_db, get_fetch, get_limiter
 
 PUBLIC_REPOS = {"torvalds/linux"}
 
@@ -16,10 +16,23 @@ async def fake_fetch(url, headers):
     return SimpleNamespace(status=200 if repo in PUBLIC_REPOS else 401)
 
 
+class FakeLimiter:
+    """Allows 10 calls, like the real limiter does in one minute."""
+
+    def __init__(self):
+        self.calls = 0
+
+    async def limit(self, options):
+        self.calls += 1
+        return SimpleNamespace(success=self.calls <= 10)
+
+
 @pytest.fixture
 def client(db):
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_fetch] = lambda: fake_fetch
+    limiter = FakeLimiter()
+    app.dependency_overrides[get_limiter] = lambda: limiter
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -52,6 +65,7 @@ def test_errors(client, url, status):
     assert response.status_code == status
     assert isinstance(response.json()["detail"], str)
 
+
 def test_repo_is_returned_as_saved(client):
     create(client, "https://github.com/torvalds/linux")
     response = create(client, "https://github.com/Torvalds/Linux")
@@ -67,3 +81,15 @@ def test_follow_link(client):
 
 def test_unknown_code(client):
     assert client.get("/zzzzz9").status_code == 404
+
+
+def test_rate_limit(client):
+    statuses = [create(client, "https://github.com/torvalds/linux").status_code
+                for _ in range(11)]
+    assert statuses == [200] * 10 + [429]
+
+
+def test_redirects_are_not_rate_limited(client):
+    code = create(client, "https://github.com/torvalds/linux").json()["code"]
+    for _ in range(20):
+        assert client.get(f"/{code}", follow_redirects=False).status_code == 302

@@ -15,6 +15,13 @@
           "database_id": "b202ed2b-fbee-4228-a353-4d79f7d25870",
           "migrations_dir": "migrations"
         }
+      ],
+      "ratelimits": [
+        {
+          "name": "LIMITER",
+          "namespace_id": "1001",
+          "simple": { "limit": 10, "period": 60 }
+        }
       ]
     }
   }

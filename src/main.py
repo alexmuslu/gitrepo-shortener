@@ -32,6 +32,9 @@ async def cloudflare_fetch(url, headers):
 def get_fetch():
     return cloudflare_fetch
 
+def get_limiter(request: Request):
+    """Cloudflare's rate limiter: 10 new links per minute per IP address."""
+    return request.scope["env"].LIMITER
 
 @app.get("/health")
 def health():
@@ -44,7 +47,12 @@ async def create_link(
     request: Request,
     db=Depends(get_db),
     fetch=Depends(get_fetch),
+    limiter=Depends(get_limiter),
 ) -> Link:
+    ip = request.headers.get("cf-connecting-ip", "unknown")
+    if not (await limiter.limit({"key": ip})).success:
+        raise HTTPException(429, "Too many new links in a minute. Wait and try again.")
+
     repo = parse_repo(body.url)
     if repo is None:
         raise HTTPException(400, "Paste a link like https://github.com/owner/repo")
