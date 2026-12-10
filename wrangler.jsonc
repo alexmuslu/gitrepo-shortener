@@ -5,6 +5,7 @@
   "compatibility_flags": ["python_workers"],
   "observability": { "enabled": true },
   "assets": { "directory": "public", "binding": "ASSETS" },
+
   "env": {
     "dev": {
       "workers_dev": true,
@@ -20,6 +21,30 @@
         {
           "name": "LIMITER",
           "namespace_id": "1001",
+          "simple": { "limit": 10, "period": 60 }
+        }
+      ]
+    },
+
+    "prod": {
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "gitrepo.co.nz", "custom_domain": true },
+        { "pattern": "www.gitrepo.co.nz", "custom_domain": true }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "gitrepo-shortener-prod",
+          "database_id": "65e6e4bf-1d62-48a6-b1be-03ce3132a664",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "ratelimits": [
+        {
+          "name": "LIMITER",
+          "namespace_id": "1002",
           "simple": { "limit": 10, "period": 60 }
         }
       ]
