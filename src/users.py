@@ -49,24 +49,16 @@ async def change_user(db, user_id: int, email: str, account_type: str) -> None:
     await db.prepare(sql).bind(email, account_type, user_id).run()
 
 
-async def count_admins(db) -> int:
-    sql = "SELECT count(*) AS n FROM users WHERE account_type = 'admin'"
+async def count_active_admins(db) -> int:
+    sql = (
+        "SELECT count(*) AS n FROM users "
+        "WHERE account_type = 'admin' AND password_hash != ''"
+    )
     return await db.prepare(sql).first("n")
 
 
-async def delete_user(db, user_id: int) -> None:
-    steps = [
-        "UPDATE links SET creator_id = NULL WHERE creator_id = ?",
-        "UPDATE links SET holder_id = NULL WHERE holder_id = ?",
-        "DELETE FROM sessions WHERE user_id = ?",
-        "DELETE FROM login_codes WHERE user_id = ?",
-        "DELETE FROM trusted_devices WHERE user_id = ?",
-        "DELETE FROM backup_codes WHERE user_id = ?",
-        "DELETE FROM invites WHERE user_id = ?",
-        "DELETE FROM users WHERE id = ?",
-    ]
-    for sql in steps:
-        await db.prepare(sql).bind(user_id).run()
+async def remove_user(db, user_id: int) -> None:
+    await db.prepare("DELETE FROM users WHERE id = ?").bind(user_id).run()
 
 
 async def list_users(db) -> list[dict]:

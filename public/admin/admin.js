@@ -145,18 +145,6 @@ async function resendInvite(user) {
   }
 }
 
-async function removeUser(user) {
-  if (!confirm(`Delete ${user.email}? Their links will belong to Guest.`)) return;
-  try {
-    await call(`/api/admin/users/${encodeURIComponent(user.email)}`, undefined, "DELETE");
-    $("users-note").textContent = `Deleted ${user.email}`;
-    if (editingUser === user.email) $("user-form").hidden = true;
-    await loadUsers();
-  } catch (error) {
-    $("users-note").textContent = error.message;
-  }
-}
-
 async function loadUsers() {
   const data = await call("/api/admin/users");
   $("users-body").replaceChildren(...data.users.map((user) => {
@@ -176,10 +164,14 @@ async function loadUsers() {
     acts.className = "acts";
     acts.append(button("Edit", "plain", () => openUserEdit(user)));
     if (!user.active) acts.append(button("Resend invite", "plain", () => resendInvite(user)));
-    if (!me) acts.append(button("Delete", "danger", () => removeUser(user)));
     row.append(acts);
     return row;
   }));
+}
+
+function resetDelete() {
+  $("delete-start").hidden = false;
+  $("delete-finish").hidden = true;
 }
 
 async function openPanel() {
@@ -192,6 +184,7 @@ async function openPanel() {
   }
   myEmail = me.email;
   $("who").textContent = me.email;
+  resetDelete();
   show("panel");
   openTab("links");
   await loadLinks().catch((error) => ($("links-note").textContent = error.message));
@@ -390,6 +383,43 @@ $("forget").addEventListener("click", async () => {
     note.textContent = "All devices are forgotten. You stay signed in here.";
   } catch (error) {
     note.textContent = error.message;
+  }
+});
+
+$("delete-start").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  busy(form, true);
+  $("delete-error").textContent = "";
+  try {
+    const data = await call("/api/me/delete-code", { password: $("delete-password").value });
+    form.hidden = true;
+    $("delete-finish").hidden = false;
+    $("delete-code").focus();
+    document.querySelector("#tab-security .note").textContent =
+      `We sent a code to ${data.email}. It works for 10 minutes.`;
+  } catch (error) {
+    $("delete-error").textContent = error.message;
+  } finally {
+    $("delete-password").value = "";
+    busy(form, false);
+  }
+});
+
+$("delete-finish").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!confirm("Delete your account? This cannot be undone.")) return;
+  const form = event.target;
+  busy(form, true);
+  $("delete-error").textContent = "";
+  try {
+    await call("/api/me", { code: $("delete-code").value }, "DELETE");
+    show("sign-in");
+  } catch (error) {
+    $("delete-error").textContent = error.message;
+  } finally {
+    $("delete-code").value = "";
+    busy(form, false);
   }
 });
 

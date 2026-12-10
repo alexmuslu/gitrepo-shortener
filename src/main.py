@@ -32,12 +32,12 @@ from users import (
     change_user,
     check_login,
     clean_email,
-    count_admins,
-    delete_user,
+    count_active_admins,
     find_email,
     find_user_id,
     is_active,
     list_users,
+    remove_user,
 )
 
 app = FastAPI()
@@ -48,6 +48,7 @@ LOGIN_CHECK_COOKIE = "login_check"
 LOGIN_CHECK_SECONDS = 10 * 60
 TRUSTED_COOKIE = "trusted_device"
 TRUSTED_SECONDS = 30 * 24 * 60 * 60
+DELETE_CHECK_COOKIE = "delete_check"
 
 
 class LinkRequest(BaseModel):
@@ -77,6 +78,14 @@ class InviteCheck(BaseModel):
 class InviteAnswer(BaseModel):
     token: str
     password: str
+
+
+class PasswordCheck(BaseModel):
+    password: str
+
+
+class CodeCheck(BaseModel):
+    code: str
 
 
 class LoginRequest(BaseModel):
@@ -212,6 +221,13 @@ async def send_invite(db, mailer, request: Request, user_id: int, email: str) ->
     except EmailFailed:
         return False
     return True
+
+
+async def not_last_admin(db) -> None:
+    if await count_active_admins(db) <= 1:
+        raise HTTPException(
+            400, "You are the last admin, so your account cannot be deleted"
+        )
 
 
 @app.get("/health")
@@ -368,18 +384,6 @@ async def admin_change_user(
     await change_user(db, target, new_email, account_type)
 
 
-@app.delete("/api/admin/users/{email}", status_code=204)
-async def admin_delete_user(
-    email: str, user_id: int = Depends(current_user), db=Depends(get_db)
-):
-    target = await target_user(db, email)
-    if target == user_id:
-        raise HTTPException(400, "You cannot delete your own account")
-    if await count_admins(db) <= 1:
-        raise HTTPException(400, "The last admin cannot be deleted")
-    await delete_user(db, target)
-
-
 @app.post("/api/invite/check")
 async def check_invite(body: InviteCheck, db=Depends(get_db)):
     user_id = await invited_user(db, body.token)
@@ -482,6 +486,51 @@ async def logout(
 @app.get("/api/me")
 async def me(user_id: int = Depends(current_user), db=Depends(get_db)):
     return {"email": await find_email(db, user_id)}
+
+
+@app.post("/api/me/delete-code")
+async def send_delete_code(
+    body: PasswordCheck,
+    response: Response,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+    mailer=Depends(get_mailer),
+):
+    email = await find_email(db, user_id)
+    if await check_login(db, email, body.password) != user_id:
+        raise HTTPException(401, "Wrong password")
+    await not_last_admin(db)
+    token, code = await start_login_check(db, user_id)
+    try:
+        await mailer(
+            email,
+            "Your gitrepo.co.nz account deletion code",
+            f"Your code to delete your account is {code}. It works for 10 minutes. "
+            "If you did not ask for this, change your password.",
+        )
+    except EmailFailed:
+        raise HTTPException(502, "Could not send the code. Try again in a minute.")
+    set_cookie(response, DELETE_CHECK_COOKIE, token, LOGIN_CHECK_SECONDS)
+    return {"email": email}
+
+
+@app.delete("/api/me", status_code=204)
+async def delete_my_account(
+    body: CodeCheck,
+    response: Response,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+    delete_check: str | None = Cookie(default=None),
+):
+    checked = None
+    if delete_check:
+        checked = await finish_login_check(db, delete_check, body.code.strip())
+    if checked != user_id:
+        raise HTTPException(401, "Wrong or expired code")
+    await not_last_admin(db)
+    await remove_user(db, user_id)
+    for cookie in [SESSION_COOKIE, TRUSTED_COOKIE, DELETE_CHECK_COOKIE]:
+        clear_cookie(response, cookie)
 
 
 @app.get("/{code}")

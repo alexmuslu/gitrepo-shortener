@@ -171,6 +171,23 @@
                     <p>Devices that skip the email code for 30 days.</p>
                     <button type="button" id="forget" class="danger small">Forget all devices</button>
                 </section>
+                <section class="block">
+                    <h2>Delete my account</h2>
+                    <p>Your links stay and move to Guest. The last admin cannot be deleted.</p>
+                    <form id="delete-start" class="row">
+                        <label for="delete-password" class="hidden-label">Your password</label>
+                        <input id="delete-password" type="password" placeholder="Your password"
+                            autocomplete="current-password" required>
+                        <button class="plain">Send code</button>
+                    </form>
+                    <form id="delete-finish" class="row" hidden>
+                        <label for="delete-code" class="hidden-label">Code from your email</label>
+                        <input id="delete-code" placeholder="Code from your email" autocomplete="one-time-code"
+                            required>
+                        <button class="danger">Delete my account</button>
+                    </form>
+                    <p class="error" id="delete-error" role="alert"></p>
+                </section>
                 <p class="note" role="status"></p>
             </div>
         </section>
