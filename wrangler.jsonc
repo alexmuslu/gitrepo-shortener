@@ -4,7 +4,7 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["python_workers"],
   "observability": { "enabled": true },
-
+  "assets": { "directory": "public", "binding": "ASSETS" },
   "env": {
     "dev": {
       "workers_dev": true,
