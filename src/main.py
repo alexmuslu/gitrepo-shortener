@@ -3,14 +3,20 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from links import find_code, find_repo, get_or_create_code
+from mail import EmailFailed, resend_mailer
 from repo import GitHubUnavailable, parse_repo, repo_exists
 from sessions import create_session, delete_session, find_session_user
-from users import check_login
+from two_step import finish_login_check, is_trusted, start_login_check, trust_device
+from users import check_login, find_email
 
 app = FastAPI()
 
 SESSION_COOKIE = "session"
 SESSION_SECONDS = 12 * 60 * 60
+LOGIN_CHECK_COOKIE = "login_check"
+LOGIN_CHECK_SECONDS = 10 * 60
+TRUSTED_COOKIE = "trusted_device"
+TRUSTED_SECONDS = 30 * 24 * 60 * 60
 
 
 class LinkRequest(BaseModel):
@@ -20,6 +26,11 @@ class LinkRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class CodeRequest(BaseModel):
+    code: str
+    trust_device: bool = False
 
 
 class Link(BaseModel):
@@ -44,6 +55,31 @@ def get_fetch():
 
 def get_limiter(request: Request):
     return request.scope["env"].LIMITER
+
+
+async def cloudflare_post(url, headers, body):
+    from workers import fetch
+
+    return await fetch(url, method="POST", headers=headers, body=body)
+
+
+def get_mailer(request: Request):
+    return resend_mailer(request.scope["env"].RESEND_API_KEY, cloudflare_post)
+
+
+def set_cookie(response: Response, name: str, value: str, seconds: int):
+    response.set_cookie(
+        name, value, max_age=seconds, httponly=True, secure=True, samesite="strict"
+    )
+
+
+def clear_cookie(response: Response, name: str):
+    response.delete_cookie(name, httponly=True, secure=True, samesite="strict")
+
+
+async def start_session(db, response: Response, user_id: int):
+    token = await create_session(db, user_id)
+    set_cookie(response, SESSION_COOKIE, token, SESSION_SECONDS)
 
 
 async def current_user(
@@ -90,20 +126,53 @@ async def create_link(
     return Link(code=code, repo=saved_repo, short_url=f"{request.base_url}{code}")
 
 
-@app.post("/api/login", status_code=204)
-async def login(body: LoginRequest, response: Response, db=Depends(get_db)):
+@app.post("/api/login")
+async def login(
+    body: LoginRequest,
+    response: Response,
+    db=Depends(get_db),
+    mailer=Depends(get_mailer),
+    trusted_device: str | None = Cookie(default=None),
+):
     user_id = await check_login(db, body.email.strip(), body.password)
     if user_id is None:
         raise HTTPException(401, "Wrong email or password")
-    token = await create_session(db, user_id)
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        max_age=SESSION_SECONDS,
-        httponly=True,
-        secure=True,
-        samesite="strict",
-    )
+
+    if trusted_device and await is_trusted(db, trusted_device, user_id):
+        await start_session(db, response, user_id)
+        return {"next": "done"}
+
+    token, code = await start_login_check(db, user_id)
+    try:
+        await mailer(
+            await find_email(db, user_id),
+            "Your gitrepo.co.nz sign-in code",
+            f"Your sign-in code is {code}. It works for 10 minutes.",
+        )
+    except EmailFailed:
+        raise HTTPException(502, "Could not send the sign-in code. Try again in a minute.")
+    set_cookie(response, LOGIN_CHECK_COOKIE, token, LOGIN_CHECK_SECONDS)
+    return {"next": "code"}
+
+
+@app.post("/api/login/code", status_code=204)
+async def confirm_code(
+    body: CodeRequest,
+    response: Response,
+    db=Depends(get_db),
+    login_check: str | None = Cookie(default=None),
+):
+    user_id = None
+    if login_check:
+        user_id = await finish_login_check(db, login_check, body.code.strip())
+    if user_id is None:
+        raise HTTPException(401, "Wrong or expired code")
+
+    clear_cookie(response, LOGIN_CHECK_COOKIE)
+    await start_session(db, response, user_id)
+    if body.trust_device:
+        token = await trust_device(db, user_id)
+        set_cookie(response, TRUSTED_COOKIE, token, TRUSTED_SECONDS)
 
 
 @app.post("/api/logout", status_code=204)
@@ -114,12 +183,12 @@ async def logout(
 ):
     if session:
         await delete_session(db, session)
-    response.delete_cookie(SESSION_COOKIE, secure=True, httponly=True, samesite="strict")
+    clear_cookie(response, SESSION_COOKIE)
 
 
 @app.get("/api/me")
-async def me(user_id: int = Depends(current_user)):
-    return {"user_id": user_id}
+async def me(user_id: int = Depends(current_user), db=Depends(get_db)):
+    return {"email": await find_email(db, user_id)}
 
 
 @app.get("/{code}")

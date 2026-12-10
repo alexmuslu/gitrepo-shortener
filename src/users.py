@@ -8,3 +8,8 @@ async def check_login(db, email: str, password: str) -> int | None:
         return None
     sql = "SELECT id FROM users WHERE email = ?"
     return await db.prepare(sql).bind(email).first("id")
+
+
+async def find_email(db, user_id: int) -> str | None:
+    sql = "SELECT email FROM users WHERE id = ?"
+    return await db.prepare(sql).bind(user_id).first("email")
