@@ -1,15 +1,25 @@
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from links import find_code, find_repo, get_or_create_code
 from repo import GitHubUnavailable, parse_repo, repo_exists
+from sessions import create_session, delete_session, find_session_user
+from users import check_login
 
 app = FastAPI()
+
+SESSION_COOKIE = "session"
+SESSION_SECONDS = 12 * 60 * 60
 
 
 class LinkRequest(BaseModel):
     url: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
 
 class Link(BaseModel):
@@ -19,12 +29,11 @@ class Link(BaseModel):
 
 
 def get_db(request: Request):
-    """The D1 database that Cloudflare gives the worker."""
     return request.scope["env"].DB
 
 
 async def cloudflare_fetch(url, headers):
-    from workers import fetch  # exists only on Cloudflare
+    from workers import fetch
 
     return await fetch(url, headers=headers)
 
@@ -32,9 +41,19 @@ async def cloudflare_fetch(url, headers):
 def get_fetch():
     return cloudflare_fetch
 
+
 def get_limiter(request: Request):
-    """Cloudflare's rate limiter: 10 new links per minute per IP address."""
     return request.scope["env"].LIMITER
+
+
+async def current_user(
+    db=Depends(get_db), session: str | None = Cookie(default=None)
+) -> int:
+    user_id = await find_session_user(db, session) if session else None
+    if user_id is None:
+        raise HTTPException(401, "Sign in first")
+    return user_id
+
 
 @app.get("/health")
 def health():
@@ -71,7 +90,38 @@ async def create_link(
     return Link(code=code, repo=saved_repo, short_url=f"{request.base_url}{code}")
 
 
-# Keep this route last: "/{code}" matches every single-part path.
+@app.post("/api/login", status_code=204)
+async def login(body: LoginRequest, response: Response, db=Depends(get_db)):
+    user_id = await check_login(db, body.email.strip(), body.password)
+    if user_id is None:
+        raise HTTPException(401, "Wrong email or password")
+    token = await create_session(db, user_id)
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=SESSION_SECONDS,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+    )
+
+
+@app.post("/api/logout", status_code=204)
+async def logout(
+    response: Response,
+    db=Depends(get_db),
+    session: str | None = Cookie(default=None),
+):
+    if session:
+        await delete_session(db, session)
+    response.delete_cookie(SESSION_COOKIE, secure=True, httponly=True, samesite="strict")
+
+
+@app.get("/api/me")
+async def me(user_id: int = Depends(current_user)):
+    return {"user_id": user_id}
+
+
 @app.get("/{code}")
 async def follow_link(code: str, db=Depends(get_db)):
     repo = await find_repo(db, code)
