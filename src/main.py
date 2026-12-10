@@ -2,11 +2,18 @@ from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from backup_codes import replace_backup_codes
 from links import find_code, find_repo, get_or_create_code
 from mail import EmailFailed, resend_mailer
 from repo import GitHubUnavailable, parse_repo, repo_exists
 from sessions import create_session, delete_session, find_session_user
-from two_step import finish_login_check, is_trusted, start_login_check, trust_device
+from two_step import (
+    finish_login_check,
+    finish_with_backup_code,
+    is_trusted,
+    start_login_check,
+    trust_device,
+)
 from users import check_login, find_email
 
 app = FastAPI()
@@ -82,6 +89,16 @@ async def start_session(db, response: Response, user_id: int):
     set_cookie(response, SESSION_COOKIE, token, SESSION_SECONDS)
 
 
+async def finish_sign_in(db, response: Response, user_id: int | None, trust: bool):
+    if user_id is None:
+        raise HTTPException(401, "Wrong or expired code")
+    clear_cookie(response, LOGIN_CHECK_COOKIE)
+    await start_session(db, response, user_id)
+    if trust:
+        token = await trust_device(db, user_id)
+        set_cookie(response, TRUSTED_COOKIE, token, TRUSTED_SECONDS)
+
+
 async def current_user(
     db=Depends(get_db), session: str | None = Cookie(default=None)
 ) -> int:
@@ -143,6 +160,7 @@ async def login(
         return {"next": "done"}
 
     token, code = await start_login_check(db, user_id)
+    set_cookie(response, LOGIN_CHECK_COOKIE, token, LOGIN_CHECK_SECONDS)
     try:
         await mailer(
             await find_email(db, user_id),
@@ -150,8 +168,7 @@ async def login(
             f"Your sign-in code is {code}. It works for 10 minutes.",
         )
     except EmailFailed:
-        raise HTTPException(502, "Could not send the sign-in code. Try again in a minute.")
-    set_cookie(response, LOGIN_CHECK_COOKIE, token, LOGIN_CHECK_SECONDS)
+        return {"next": "backup_code"}
     return {"next": "code"}
 
 
@@ -165,14 +182,25 @@ async def confirm_code(
     user_id = None
     if login_check:
         user_id = await finish_login_check(db, login_check, body.code.strip())
-    if user_id is None:
-        raise HTTPException(401, "Wrong or expired code")
+    await finish_sign_in(db, response, user_id, body.trust_device)
 
-    clear_cookie(response, LOGIN_CHECK_COOKIE)
-    await start_session(db, response, user_id)
-    if body.trust_device:
-        token = await trust_device(db, user_id)
-        set_cookie(response, TRUSTED_COOKIE, token, TRUSTED_SECONDS)
+
+@app.post("/api/login/backup-code", status_code=204)
+async def confirm_backup_code(
+    body: CodeRequest,
+    response: Response,
+    db=Depends(get_db),
+    login_check: str | None = Cookie(default=None),
+):
+    user_id = None
+    if login_check:
+        user_id = await finish_with_backup_code(db, login_check, body.code)
+    await finish_sign_in(db, response, user_id, body.trust_device)
+
+
+@app.post("/api/backup-codes")
+async def new_backup_codes(user_id: int = Depends(current_user), db=Depends(get_db)):
+    return {"codes": await replace_backup_codes(db, user_id)}
 
 
 @app.post("/api/logout", status_code=204)

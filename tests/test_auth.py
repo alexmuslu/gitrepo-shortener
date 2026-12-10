@@ -129,9 +129,9 @@ def test_code_needs_the_login_cookie(client, mailer):
     assert send_code(client, code).status_code == 401
 
 
-def test_failed_email_is_reported(client, mailer):
+def test_failed_email_asks_for_a_backup_code(client, mailer):
     mailer.broken = True
-    assert login(client).status_code == 502
+    assert login(client).json() == {"next": "backup_code"}
 
 
 def test_trusted_device_skips_the_code(client, mailer):

@@ -1,11 +1,14 @@
 import hmac
 import secrets
 
+from backup_codes import use_backup_code
 from sessions import hash_token
 
 CODE_LENGTH = "+10 minutes"
 TRUST_LENGTH = "+30 days"
 MAX_ATTEMPTS = 5
+
+OPEN_CHECK = "token_hash = ? AND expires_at > datetime('now') AND attempts < ?"
 
 
 def new_code() -> str:
@@ -25,23 +28,44 @@ async def start_login_check(db, user_id: int) -> tuple[str, str]:
     return token, code
 
 
+async def _waiting_user(db, token_hash: str) -> int | None:
+    sql = "SELECT user_id FROM login_codes WHERE " + OPEN_CHECK
+    return await db.prepare(sql).bind(token_hash, MAX_ATTEMPTS).first("user_id")
+
+
+async def _count_attempt(db, token_hash: str) -> None:
+    sql = "UPDATE login_codes SET attempts = attempts + 1 WHERE token_hash = ?"
+    await db.prepare(sql).bind(token_hash).run()
+
+
+async def _close(db, token_hash: str) -> None:
+    sql = "DELETE FROM login_codes WHERE token_hash = ?"
+    await db.prepare(sql).bind(token_hash).run()
+
+
 async def finish_login_check(db, token: str, code: str) -> int | None:
     token_hash = hash_token(token)
-    sql = (
-        "SELECT code_hash FROM login_codes "
-        "WHERE token_hash = ? AND expires_at > datetime('now') AND attempts < ?"
-    )
+    sql = "SELECT code_hash FROM login_codes WHERE " + OPEN_CHECK
     stored = await db.prepare(sql).bind(token_hash, MAX_ATTEMPTS).first("code_hash")
     if stored is None:
         return None
     if not hmac.compare_digest(stored, hash_token(token + code)):
-        sql = "UPDATE login_codes SET attempts = attempts + 1 WHERE token_hash = ?"
-        await db.prepare(sql).bind(token_hash).run()
+        await _count_attempt(db, token_hash)
         return None
-    sql = "SELECT user_id FROM login_codes WHERE token_hash = ?"
-    user_id = await db.prepare(sql).bind(token_hash).first("user_id")
-    sql = "DELETE FROM login_codes WHERE token_hash = ?"
-    await db.prepare(sql).bind(token_hash).run()
+    user_id = await _waiting_user(db, token_hash)
+    await _close(db, token_hash)
+    return user_id
+
+
+async def finish_with_backup_code(db, token: str, code: str) -> int | None:
+    token_hash = hash_token(token)
+    user_id = await _waiting_user(db, token_hash)
+    if user_id is None:
+        return None
+    if not await use_backup_code(db, user_id, code):
+        await _count_attempt(db, token_hash)
+        return None
+    await _close(db, token_hash)
     return user_id
 
 
