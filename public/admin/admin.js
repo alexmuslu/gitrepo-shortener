@@ -7,8 +7,8 @@ function show(name) {
   document.querySelectorAll(".error").forEach((el) => (el.textContent = ""));
 }
 
-async function call(path, body) {
-  const options = { method: body === undefined ? "GET" : "POST" };
+async function call(path, body, method) {
+  const options = { method: method ?? (body === undefined ? "GET" : "POST") };
   if (body !== undefined) {
     options.headers = { "content-type": "application/json" };
     options.body = JSON.stringify(body);
@@ -48,6 +48,43 @@ function shortDate(value) {
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
+function button(text, className, onClick) {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.className = `${className} small`;
+  element.textContent = text;
+  element.addEventListener("click", onClick);
+  return element;
+}
+
+let editing = null;
+
+async function openEdit(link) {
+  editing = link.code;
+  const users = (await call("/api/admin/users")).users;
+  const guest = new Option("Guest", "");
+  $("edit-holder").replaceChildren(guest, ...users.map((user) => new Option(user.email, user.email)));
+  $("edit-holder").value = link.holder ?? "";
+  $("edit-title").textContent = link.code;
+  $("edit-code").value = link.code;
+  $("edit-url").value = `https://github.com/${link.repo}`;
+  $("edit-form").querySelector(".error").textContent = "";
+  $("edit-form").hidden = false;
+  $("edit-code").focus();
+}
+
+async function removeLink(link) {
+  if (!confirm(`Delete ${link.code}? The short link will stop working.`)) return;
+  try {
+    await call(`/api/admin/links/${encodeURIComponent(link.code)}`, undefined, "DELETE");
+    $("links-note").textContent = `Deleted ${link.code}`;
+    if (editing === link.code) $("edit-form").hidden = true;
+    await loadLinks();
+  } catch (error) {
+    $("links-note").textContent = error.message;
+  }
+}
+
 async function loadLinks() {
   const search = encodeURIComponent($("search").value);
   const data = await call(`/api/admin/links?search=${search}`);
@@ -60,6 +97,13 @@ async function loadLinks() {
       cell(link.creator),
       cell(shortDate(link.created_at)),
     );
+    const acts = document.createElement("td");
+    acts.className = "acts";
+    acts.append(
+      button("Edit", "plain", () => openEdit(link)),
+      button("Delete", "danger", () => removeLink(link)),
+    );
+    row.append(acts);
     return row;
   }));
   $("links-empty").hidden = data.links.length > 0;
@@ -151,8 +195,12 @@ $("add-form").addEventListener("submit", async (event) => {
   const form = event.target;
   busy(form, true);
   try {
-    const link = await call("/api/admin/links", { url: $("new-url").value });
+    const link = await call("/api/admin/links", {
+      url: $("new-url").value,
+      code: $("new-code").value,
+    });
     $("new-url").value = "";
+    $("new-code").value = "";
     $("links-note").textContent = `Added ${link.short_url}`;
     await loadLinks();
   } catch (error) {
@@ -160,6 +208,30 @@ $("add-form").addEventListener("submit", async (event) => {
   } finally {
     busy(form, false);
   }
+});
+
+$("edit-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  busy(form, true);
+  try {
+    const link = await call(`/api/admin/links/${encodeURIComponent(editing)}`, {
+      code: $("edit-code").value,
+      url: $("edit-url").value,
+      holder: $("edit-holder").value || null,
+    }, "PUT");
+    form.hidden = true;
+    $("links-note").textContent = `Saved ${link.short_url}`;
+    await loadLinks();
+  } catch (error) {
+    form.querySelector(".error").textContent = error.message;
+  } finally {
+    busy(form, false);
+  }
+});
+
+$("edit-cancel").addEventListener("click", () => {
+  $("edit-form").hidden = true;
 });
 
 let searchTimer;

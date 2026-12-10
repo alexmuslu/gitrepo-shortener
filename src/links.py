@@ -33,6 +33,31 @@ async def get_or_create_code(db, repo: str, user_id: int | None = None) -> str:
     raise RuntimeError("No free code after 5 tries")
 
 
+async def add_link_with_code(db, code: str, repo: str, user_id: int) -> bool:
+    owner, name = repo.split("/")
+    sql = (
+        "INSERT INTO links (code, repo_owner, repo_name, creator_id, holder_id) "
+        "VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING code"
+    )
+    args = (code, owner, name, user_id, user_id)
+    return await db.prepare(sql).bind(*args).first("code") == code
+
+
+async def update_link(
+    db, code: str, new_code: str, repo: str, holder_id: int | None
+) -> None:
+    owner, name = repo.split("/")
+    sql = (
+        "UPDATE links SET code = ?, repo_owner = ?, repo_name = ?, holder_id = ? "
+        "WHERE code = ?"
+    )
+    await db.prepare(sql).bind(new_code, owner, name, holder_id, code).run()
+
+
+async def delete_link(db, code: str) -> None:
+    await db.prepare("DELETE FROM links WHERE code = ?").bind(code).run()
+
+
 async def list_links(db, search: str = "") -> list[dict]:
     pattern = f"%{search.strip().lower()}%"
     sql = (

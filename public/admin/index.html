@@ -65,6 +65,9 @@
                     <label for="new-url" class="hidden-label">GitHub repo link</label>
                     <input id="new-url" placeholder="https://github.com/owner/repo" required autocomplete="off"
                         autocapitalize="none" spellcheck="false">
+                    <label for="new-code" class="hidden-label">Custom code</label>
+                    <input id="new-code" class="short" placeholder="Custom code (optional)" maxlength="10"
+                        autocomplete="off" autocapitalize="none" spellcheck="false">
                     <button>Add link</button>
                 </form>
                 <p class="note" id="links-note" role="status"></p>
@@ -73,18 +76,34 @@
                 <div class="table-wrap">
                     <table>
                         <thead>
-                            <tr>
-                                <th>Code</th>
-                                <th>Goes to</th>
-                                <th>Holder</th>
-                                <th>Created by</th>
-                                <th>Created</th>
-                            </tr>
+                            <tr><th>Code</th><th>Goes to</th><th>Holder</th><th>Created by</th><th>Created</th><th></th></tr>
                         </thead>
                         <tbody id="links-body"></tbody>
                     </table>
                 </div>
                 <p id="links-empty" class="empty" hidden>No links yet.</p>
+                <form id="edit-form" class="dialog" hidden>
+                    <h2>Edit link <code id="edit-title"></code></h2>
+                    <div class="grid2">
+                        <div>
+                            <label for="edit-code">Short code</label>
+                            <input id="edit-code" maxlength="10" required autocomplete="off" autocapitalize="none"
+                                spellcheck="false">
+                        </div>
+                        <div>
+                            <label for="edit-holder">Holder</label>
+                            <select id="edit-holder"></select>
+                        </div>
+                    </div>
+                    <label for="edit-url">GitHub repo</label>
+                    <input id="edit-url" required autocomplete="off" autocapitalize="none" spellcheck="false">
+                    <div class="actions">
+                        <button>Save</button>
+                        <button type="button" id="edit-cancel" class="plain">Cancel</button>
+                    </div>
+                    <p>Changing the code breaks the old short link.</p>
+                    <p class="error" role="alert"></p>
+                </form>
             </div>
             <div id="tab-users" class="tab" hidden>
                 <p>Users arrive in a later step.</p>

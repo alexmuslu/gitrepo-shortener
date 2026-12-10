@@ -3,7 +3,16 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from backup_codes import replace_backup_codes
-from links import find_code, find_repo, get_or_create_code, list_links
+from codes import clean_custom_code
+from links import (
+    add_link_with_code,
+    delete_link,
+    find_code,
+    find_repo,
+    get_or_create_code,
+    list_links,
+    update_link,
+)
 from mail import EmailFailed, resend_mailer
 from repo import GitHubUnavailable, parse_repo, repo_exists
 from sessions import create_session, delete_session, find_session_user
@@ -15,7 +24,7 @@ from two_step import (
     start_login_check,
     trust_device,
 )
-from users import check_login, find_email
+from users import check_login, find_email, find_user_id, list_users
 
 app = FastAPI()
 
@@ -29,6 +38,17 @@ TRUSTED_SECONDS = 30 * 24 * 60 * 60
 
 class LinkRequest(BaseModel):
     url: str
+
+
+class AdminLinkRequest(BaseModel):
+    url: str
+    code: str = ""
+
+
+class LinkChange(BaseModel):
+    code: str
+    url: str
+    holder: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -118,6 +138,24 @@ async def check_repo(repo: str, fetch) -> None:
         raise HTTPException(404, f"No public repo at github.com/{repo}")
 
 
+def repo_from_url(url: str) -> str:
+    repo = parse_repo(url)
+    if repo is None:
+        raise HTTPException(400, "Paste a link like https://github.com/owner/repo")
+    return repo
+
+
+def custom_code(code: str) -> str:
+    cleaned = clean_custom_code(code)
+    if cleaned is None:
+        raise HTTPException(
+            400,
+            "Use 1-10 letters, digits or dashes, with no dash at the start or end. "
+            "Some words like admin and api are reserved.",
+        )
+    return cleaned
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -135,10 +173,7 @@ async def create_link(
     if not (await limiter.limit({"key": ip})).success:
         raise HTTPException(429, "Too many new links in a minute. Wait and try again.")
 
-    repo = parse_repo(body.url)
-    if repo is None:
-        raise HTTPException(400, "Paste a link like https://github.com/owner/repo")
-
+    repo = repo_from_url(body.url)
     code = await find_code(db, repo)
     if code is None:
         await check_repo(repo, fetch)
@@ -157,21 +192,75 @@ async def admin_links(
 
 @app.post("/api/admin/links")
 async def admin_add_link(
-    body: LinkRequest,
+    body: AdminLinkRequest,
     request: Request,
     user_id: int = Depends(current_user),
     db=Depends(get_db),
     fetch=Depends(get_fetch),
 ) -> Link:
-    repo = parse_repo(body.url)
-    if repo is None:
-        raise HTTPException(400, "Paste a link like https://github.com/owner/repo")
+    repo = repo_from_url(body.url)
     if code := await find_code(db, repo):
         raise HTTPException(409, f"github.com/{repo} already has the code {code}")
     await check_repo(repo, fetch)
-    code = await get_or_create_code(db, repo, user_id)
+    if body.code.strip():
+        code = custom_code(body.code)
+        if not await add_link_with_code(db, code, repo, user_id):
+            raise HTTPException(409, f"The code {code} is already taken")
+    else:
+        code = await get_or_create_code(db, repo, user_id)
     saved_repo = await find_repo(db, code)
     return Link(code=code, repo=saved_repo, short_url=f"{request.base_url}{code}")
+
+
+@app.put("/api/admin/links/{code}")
+async def admin_change_link(
+    code: str,
+    body: LinkChange,
+    request: Request,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+    fetch=Depends(get_fetch),
+) -> Link:
+    code = code.lower()
+    old_repo = await find_repo(db, code)
+    if old_repo is None:
+        raise HTTPException(404, "This short link does not exist")
+
+    new_code = code if body.code.strip().lower() == code else custom_code(body.code)
+    if new_code != code and await find_repo(db, new_code):
+        raise HTTPException(409, f"The code {new_code} is already taken")
+
+    repo = repo_from_url(body.url)
+    if repo.lower() != old_repo.lower():
+        other = await find_code(db, repo)
+        if other and other != code:
+            raise HTTPException(409, f"github.com/{repo} already has the code {other}")
+        await check_repo(repo, fetch)
+    else:
+        repo = old_repo
+
+    holder_id = None
+    if body.holder:
+        holder_id = await find_user_id(db, body.holder)
+        if holder_id is None:
+            raise HTTPException(400, f"No user with the email {body.holder}")
+
+    await update_link(db, code, new_code, repo, holder_id)
+    return Link(code=new_code, repo=repo, short_url=f"{request.base_url}{new_code}")
+
+
+@app.delete("/api/admin/links/{code}", status_code=204)
+async def admin_delete_link(
+    code: str, user_id: int = Depends(current_user), db=Depends(get_db)
+):
+    if await find_repo(db, code) is None:
+        raise HTTPException(404, "This short link does not exist")
+    await delete_link(db, code.lower())
+
+
+@app.get("/api/admin/users")
+async def admin_users(user_id: int = Depends(current_user), db=Depends(get_db)):
+    return {"users": await list_users(db)}
 
 
 @app.post("/api/login")
