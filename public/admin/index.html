@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex">
+    <title>Admin · gitrepo.co.nz</title>
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&display=swap">
+    <link rel="stylesheet" href="admin.css">
+</head>
+
+<body>
+    <main>
+        <section id="sign-in" class="screen narrow" hidden>
+            <h1>gitrepo<span>.co.nz/</span><br>admin</h1>
+            <p>Sign in to manage links.</p>
+            <form id="sign-in-form">
+                <label for="email">Email</label>
+                <input id="email" type="email" autocomplete="username" required>
+                <label for="password">Password</label>
+                <input id="password" type="password" autocomplete="current-password" required>
+                <button class="wide">Sign in</button>
+                <p class="error" role="alert"></p>
+            </form>
+        </section>
+
+        <section id="check" class="screen narrow" hidden>
+            <h1>gitrepo<span>.co.nz/</span><br>admin</h1>
+            <p id="check-note"></p>
+            <form id="check-form">
+                <label for="code" id="code-label">Sign-in code</label>
+                <input id="code" class="code" autocomplete="one-time-code" required>
+                <label class="check"><input id="trust" type="checkbox" checked> Trust this device for 30 days</label>
+                <button class="wide">Confirm</button>
+                <p class="error" role="alert"></p>
+            </form>
+            <div class="links">
+                <a href="#" id="use-backup">Use a backup code</a>
+                <a href="#" id="start-again">Start again</a>
+            </div>
+        </section>
+
+        <section id="panel" class="screen" hidden>
+            <div class="top">
+                <h1>gitrepo<span>.co.nz/</span>admin</h1>
+                <button type="button" id="sign-out" class="plain small">Sign out</button>
+            </div>
+            <p class="who">Signed in as <span id="who"></span></p>
+
+            <nav class="tabs" role="tablist">
+                <button type="button" role="tab" data-tab="links">Links</button>
+                <button type="button" role="tab" data-tab="users">Users</button>
+                <button type="button" role="tab" data-tab="activity">Activity</button>
+                <button type="button" role="tab" data-tab="security">Security</button>
+            </nav>
+
+            <div id="tab-links" class="tab" hidden>
+                <p>Links arrive in the next step.</p>
+            </div>
+            <div id="tab-users" class="tab" hidden>
+                <p>Users arrive in a later step.</p>
+            </div>
+            <div id="tab-activity" class="tab" hidden>
+                <p>Activity arrives in a later step.</p>
+            </div>
+            <div id="tab-security" class="tab" hidden>
+                <section class="block">
+                    <h2>Backup codes</h2>
+                    <p>Use one if you cannot reach your email. New codes replace the old ones.</p>
+                    <ul id="codes" class="codes" hidden></ul>
+                    <button type="button" id="new-codes" class="plain small">New backup codes</button>
+                </section>
+                <section class="block">
+                    <h2>Trusted devices</h2>
+                    <p>Devices that skip the email code for 30 days.</p>
+                    <button type="button" id="forget" class="danger small">Forget all devices</button>
+                </section>
+                <p class="note" role="status"></p>
+            </div>
+        </section>
+    </main>
+    <script src="admin.js" type="module"></script>
+</body>
+
+</html>

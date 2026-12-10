@@ -85,3 +85,8 @@ async def is_trusted(db, token: str, user_id: int) -> bool:
         "WHERE token_hash = ? AND expires_at > datetime('now')"
     )
     return await db.prepare(sql).bind(hash_token(token)).first("user_id") == user_id
+
+
+async def forget_devices(db, user_id: int) -> None:
+    sql = "DELETE FROM trusted_devices WHERE user_id = ?"
+    await db.prepare(sql).bind(user_id).run()

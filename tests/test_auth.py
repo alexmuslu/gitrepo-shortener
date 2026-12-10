@@ -175,3 +175,16 @@ def test_logout_ends_the_session(client, mailer):
     assert client.post("/api/logout").status_code == 204
     client.cookies.set("session", token)
     assert client.get("/api/me").status_code == 401
+
+
+def test_forgetting_devices_needs_a_session(client):
+    assert client.post("/api/trusted-devices/forget").status_code == 401
+
+
+def test_forgotten_device_needs_the_code_again(client, mailer):
+    sign_in(client, mailer, trust_device=True)
+    trusted = client.cookies.get("trusted_device")
+    assert client.post("/api/trusted-devices/forget").status_code == 204
+    client.post("/api/logout")
+    client.cookies.set("trusted_device", trusted)
+    assert login(client).json() == {"next": "code"}

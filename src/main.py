@@ -10,6 +10,7 @@ from sessions import create_session, delete_session, find_session_user
 from two_step import (
     finish_login_check,
     finish_with_backup_code,
+    forget_devices,
     is_trusted,
     start_login_check,
     trust_device,
@@ -202,6 +203,12 @@ async def confirm_backup_code(
 async def new_backup_codes(user_id: int = Depends(current_user), db=Depends(get_db)):
     return {"codes": await replace_backup_codes(db, user_id)}
 
+@app.post("/api/trusted-devices/forget", status_code=204)
+async def forget_trusted_devices(
+    response: Response, user_id: int = Depends(current_user), db=Depends(get_db)
+):
+    await forget_devices(db, user_id)
+    clear_cookie(response, TRUSTED_COOKIE)
 
 @app.post("/api/logout", status_code=204)
 async def logout(
