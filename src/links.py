@@ -13,6 +13,12 @@ async def find_repo(db, code: str) -> str | None:
     sql = "SELECT repo_owner || '/' || repo_name AS repo FROM links WHERE code = ?"
     return await db.prepare(sql).bind(code.lower()).first("repo")
 
+async def find_holder(db, code: str) -> str | None:
+    sql = (
+        "SELECT u.email AS email FROM links AS l "
+        "JOIN users AS u ON u.id = l.holder_id WHERE l.code = ?"
+    )
+    return await db.prepare(sql).bind(code.lower()).first("email")
 
 async def get_or_create_code(db, repo: str, user_id: int | None = None) -> str:
     if code := await find_code(db, repo):

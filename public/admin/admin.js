@@ -35,6 +35,9 @@ function openTab(name) {
     tab.hidden = tab.id !== `tab-${name}`;
   });
   if (name === "users") loadUsers().catch((error) => ($("users-note").textContent = error.message));
+  if (name === "activity") {
+    loadActivity().catch((error) => ($("activity-note").textContent = error.message));
+  }
 }
 
 function cell(text, className) {
@@ -167,6 +170,33 @@ async function loadUsers() {
     row.append(acts);
     return row;
   }));
+}
+
+function shortTime(value) {
+  const date = new Date(value.replace(" ", "T") + "Z");
+  return date.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+async function loadActivity() {
+  const data = await call("/api/admin/activity");
+  $("activity-body").replaceChildren(...data.activity.map((entry) => {
+    const row = document.createElement("tr");
+    row.append(
+      cell(shortTime(entry.created_at)),
+      cell(entry.actor),
+      cell(entry.action),
+      cell(entry.target, "code"),
+      cell(entry.old ?? "–"),
+      cell(entry.new ?? "–"),
+    );
+    return row;
+  }));
+  $("activity-empty").hidden = data.activity.length > 0;
 }
 
 function resetDelete() {

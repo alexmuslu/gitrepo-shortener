@@ -30,6 +30,9 @@ async def find_user_id(db, email: str) -> int | None:
     sql = "SELECT id FROM users WHERE email = ?"
     return await db.prepare(sql).bind(email.strip()).first("id")
 
+async def find_account_type(db, user_id: int) -> str | None:
+    sql = "SELECT account_type FROM users WHERE id = ?"
+    return await db.prepare(sql).bind(user_id).first("account_type")
 
 async def is_active(db, user_id: int) -> bool:
     sql = "SELECT password_hash != '' AS active FROM users WHERE id = ?"

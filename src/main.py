@@ -2,6 +2,7 @@ from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from activity import list_activity, record
 from backup_codes import replace_backup_codes
 from codes import clean_custom_code
 from invites import accept_invite, create_invite, invited_user
@@ -9,6 +10,7 @@ from links import (
     add_link_with_code,
     delete_link,
     find_code,
+    find_holder,
     find_repo,
     get_or_create_code,
     list_links,
@@ -33,6 +35,7 @@ from users import (
     check_login,
     clean_email,
     count_active_admins,
+    find_account_type,
     find_email,
     find_user_id,
     is_active,
@@ -283,6 +286,7 @@ async def admin_add_link(
     else:
         code = await get_or_create_code(db, repo, user_id)
     saved_repo = await find_repo(db, code)
+    await record(db, user_id, "Added link", code, new=saved_repo)
     return Link(code=code, repo=saved_repo, short_url=f"{request.base_url}{code}")
 
 
@@ -319,7 +323,16 @@ async def admin_change_link(
         if holder_id is None:
             raise HTTPException(400, f"No user with the email {body.holder}")
 
+    old_holder = await find_holder(db, code)
     await update_link(db, code, new_code, repo, holder_id)
+    new_holder = await find_holder(db, new_code)
+    if new_code != code:
+        await record(db, user_id, "Changed link code", new_code, code, new_code)
+    if repo != old_repo:
+        await record(db, user_id, "Changed link repo", new_code, old_repo, repo)
+    if new_holder != old_holder:
+        old_name, new_name = old_holder or "Guest", new_holder or "Guest"
+        await record(db, user_id, "Changed link holder", new_code, old_name, new_name)
     return Link(code=new_code, repo=repo, short_url=f"{request.base_url}{new_code}")
 
 
@@ -327,9 +340,11 @@ async def admin_change_link(
 async def admin_delete_link(
     code: str, user_id: int = Depends(current_user), db=Depends(get_db)
 ):
-    if await find_repo(db, code) is None:
+    repo = await find_repo(db, code)
+    if repo is None:
         raise HTTPException(404, "This short link does not exist")
     await delete_link(db, code.lower())
+    await record(db, user_id, "Deleted link", code.lower(), old=repo)
 
 
 @app.get("/api/admin/users")
@@ -350,6 +365,7 @@ async def admin_invite_user(
         raise HTTPException(409, f"There is already a user with the email {email}")
     new_id = await add_user(db, email, account_type)
     sent = await send_invite(db, mailer, request, new_id, email)
+    await record(db, user_id, "Invited user", email, new=account_type)
     return {"email": email, "email_sent": sent}
 
 
@@ -366,6 +382,7 @@ async def admin_resend_invite(
         raise HTTPException(400, "This user has already set a password")
     saved_email = await find_email(db, target)
     sent = await send_invite(db, mailer, request, target, saved_email)
+    await record(db, user_id, "Resent invite", saved_email)
     return {"email": saved_email, "email_sent": sent}
 
 
@@ -381,7 +398,20 @@ async def admin_change_user(
     other = await find_user_id(db, new_email)
     if other and other != target:
         raise HTTPException(409, f"There is already a user with the email {new_email}")
+    old_email = await find_email(db, target)
+    old_type = await find_account_type(db, target)
     await change_user(db, target, new_email, account_type)
+    if new_email != old_email:
+        await record(db, user_id, "Changed user email", new_email, old_email, new_email)
+    if account_type != old_type:
+        await record(
+            db, user_id, "Changed account type", new_email, old_type, account_type
+        )
+
+
+@app.get("/api/admin/activity")
+async def admin_activity(user_id: int = Depends(current_user), db=Depends(get_db)):
+    return {"activity": await list_activity(db)}
 
 
 @app.post("/api/invite/check")
@@ -461,7 +491,9 @@ async def confirm_backup_code(
 
 @app.post("/api/backup-codes")
 async def new_backup_codes(user_id: int = Depends(current_user), db=Depends(get_db)):
-    return {"codes": await replace_backup_codes(db, user_id)}
+    codes = await replace_backup_codes(db, user_id)
+    await record(db, user_id, "Made new backup codes", await find_email(db, user_id))
+    return {"codes": codes}
 
 
 @app.post("/api/trusted-devices/forget", status_code=204)
@@ -469,6 +501,7 @@ async def forget_trusted_devices(
     response: Response, user_id: int = Depends(current_user), db=Depends(get_db)
 ):
     await forget_devices(db, user_id)
+    await record(db, user_id, "Forgot all devices", await find_email(db, user_id))
     clear_cookie(response, TRUSTED_COOKIE)
 
 
@@ -528,6 +561,7 @@ async def delete_my_account(
     if checked != user_id:
         raise HTTPException(401, "Wrong or expired code")
     await not_last_admin(db)
+    await record(db, user_id, "Deleted own account", await find_email(db, user_id))
     await remove_user(db, user_id)
     for cookie in [SESSION_COOKIE, TRUSTED_COOKIE, DELETE_CHECK_COOKIE]:
         clear_cookie(response, cookie)

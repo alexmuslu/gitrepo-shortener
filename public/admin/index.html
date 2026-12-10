@@ -157,7 +157,16 @@
                 </form>
             </div>
             <div id="tab-activity" class="tab" hidden>
-                <p>Activity arrives in a later step.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>When</th><th>Who</th><th>What</th><th>Target</th><th>Before</th><th>After</th></tr>
+                        </thead>
+                        <tbody id="activity-body"></tbody>
+                    </table>
+                </div>
+                <p id="activity-empty" class="empty" hidden>Nothing has happened yet.</p>
+                <p class="note" id="activity-note" role="status"></p>
             </div>
             <div id="tab-security" class="tab" hidden>
                 <section class="block">
