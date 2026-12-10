@@ -160,6 +160,15 @@ select {
 .dialog p { margin: .6rem 0 0; font-size: .9rem; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .8rem; }
 .actions { display: flex; gap: .5rem; margin-top: 1rem; }
+.badge {
+  margin-left: .4rem;
+  padding: 0 .45rem;
+  font-size: .75rem;
+  font-weight: 700;
+  border: 2px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+}
 
 .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
 

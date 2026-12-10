@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from backup_codes import replace_backup_codes
 from codes import clean_custom_code
+from invites import accept_invite, create_invite, invited_user
 from links import (
     add_link_with_code,
     delete_link,
@@ -14,6 +15,7 @@ from links import (
     update_link,
 )
 from mail import EmailFailed, resend_mailer
+from passwords import is_strong
 from repo import GitHubUnavailable, parse_repo, repo_exists
 from sessions import create_session, delete_session, find_session_user
 from two_step import (
@@ -24,7 +26,19 @@ from two_step import (
     start_login_check,
     trust_device,
 )
-from users import check_login, find_email, find_user_id, list_users
+from users import (
+    ACCOUNT_TYPES,
+    add_user,
+    change_user,
+    check_login,
+    clean_email,
+    count_admins,
+    delete_user,
+    find_email,
+    find_user_id,
+    is_active,
+    list_users,
+)
 
 app = FastAPI()
 
@@ -49,6 +63,20 @@ class LinkChange(BaseModel):
     code: str
     url: str
     holder: str | None = None
+
+
+class UserRequest(BaseModel):
+    email: str
+    account_type: str = "admin"
+
+
+class InviteCheck(BaseModel):
+    token: str
+
+
+class InviteAnswer(BaseModel):
+    token: str
+    password: str
 
 
 class LoginRequest(BaseModel):
@@ -156,6 +184,36 @@ def custom_code(code: str) -> str:
     return cleaned
 
 
+def user_fields(body: UserRequest) -> tuple[str, str]:
+    email = clean_email(body.email)
+    if email is None:
+        raise HTTPException(400, "Type a valid email address")
+    if body.account_type not in ACCOUNT_TYPES:
+        raise HTTPException(400, "Unknown account type")
+    return email, body.account_type
+
+
+async def target_user(db, email: str) -> int:
+    user_id = await find_user_id(db, email)
+    if user_id is None:
+        raise HTTPException(404, f"No user with the email {email}")
+    return user_id
+
+
+async def send_invite(db, mailer, request: Request, user_id: int, email: str) -> bool:
+    token = await create_invite(db, user_id)
+    link = f"{request.base_url}admin/invite/#token={token}"
+    try:
+        await mailer(
+            email,
+            "You are invited to gitrepo.co.nz",
+            f"Set your password here: {link}\nThe link works for 48 hours.",
+        )
+    except EmailFailed:
+        return False
+    return True
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -261,6 +319,85 @@ async def admin_delete_link(
 @app.get("/api/admin/users")
 async def admin_users(user_id: int = Depends(current_user), db=Depends(get_db)):
     return {"users": await list_users(db)}
+
+
+@app.post("/api/admin/users")
+async def admin_invite_user(
+    body: UserRequest,
+    request: Request,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+    mailer=Depends(get_mailer),
+):
+    email, account_type = user_fields(body)
+    if await find_user_id(db, email):
+        raise HTTPException(409, f"There is already a user with the email {email}")
+    new_id = await add_user(db, email, account_type)
+    sent = await send_invite(db, mailer, request, new_id, email)
+    return {"email": email, "email_sent": sent}
+
+
+@app.post("/api/admin/users/{email}/invite")
+async def admin_resend_invite(
+    email: str,
+    request: Request,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+    mailer=Depends(get_mailer),
+):
+    target = await target_user(db, email)
+    if await is_active(db, target):
+        raise HTTPException(400, "This user has already set a password")
+    saved_email = await find_email(db, target)
+    sent = await send_invite(db, mailer, request, target, saved_email)
+    return {"email": saved_email, "email_sent": sent}
+
+
+@app.put("/api/admin/users/{email}", status_code=204)
+async def admin_change_user(
+    email: str,
+    body: UserRequest,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+):
+    target = await target_user(db, email)
+    new_email, account_type = user_fields(body)
+    other = await find_user_id(db, new_email)
+    if other and other != target:
+        raise HTTPException(409, f"There is already a user with the email {new_email}")
+    await change_user(db, target, new_email, account_type)
+
+
+@app.delete("/api/admin/users/{email}", status_code=204)
+async def admin_delete_user(
+    email: str, user_id: int = Depends(current_user), db=Depends(get_db)
+):
+    target = await target_user(db, email)
+    if target == user_id:
+        raise HTTPException(400, "You cannot delete your own account")
+    if await count_admins(db) <= 1:
+        raise HTTPException(400, "The last admin cannot be deleted")
+    await delete_user(db, target)
+
+
+@app.post("/api/invite/check")
+async def check_invite(body: InviteCheck, db=Depends(get_db)):
+    user_id = await invited_user(db, body.token)
+    if user_id is None:
+        raise HTTPException(404, "This invite link is not valid or has expired")
+    return {"email": await find_email(db, user_id)}
+
+
+@app.post("/api/invite/accept", status_code=204)
+async def answer_invite(body: InviteAnswer, db=Depends(get_db)):
+    if not is_strong(body.password):
+        raise HTTPException(
+            400,
+            "Use 10-128 characters with a lowercase letter, an uppercase letter, "
+            "a digit and a symbol, and no spaces.",
+        )
+    if not await accept_invite(db, body.token, body.password):
+        raise HTTPException(404, "This invite link is not valid or has expired")
 
 
 @app.post("/api/login")

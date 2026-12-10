@@ -166,4 +166,5 @@ def test_editing_needs_a_session(client):
 
 
 def test_users_for_the_holder_list(admin):
-    assert admin.get("/api/admin/users").json() == {"users": [{"email": EMAIL}]}
+    users = admin.get("/api/admin/users").json()["users"]
+    assert [user["email"] for user in users] == [EMAIL]

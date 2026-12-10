@@ -106,7 +106,55 @@
                 </form>
             </div>
             <div id="tab-users" class="tab" hidden>
-                <p>Users arrive in a later step.</p>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Email</th><th>Account type</th><th>Status</th><th>Joined</th><th></th></tr>
+                        </thead>
+                        <tbody id="users-body"></tbody>
+                    </table>
+                </div>
+                <p class="note" id="users-note" role="status"></p>
+                <form id="user-form" class="dialog" hidden>
+                    <h2>Edit user</h2>
+                    <div class="grid2">
+                        <div>
+                            <label for="user-email">Email</label>
+                            <input id="user-email" type="email" required autocomplete="off">
+                        </div>
+                        <div>
+                            <label for="user-type">Account type</label>
+                            <select id="user-type">
+                                <option value="admin">admin</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button>Save</button>
+                        <button type="button" id="user-cancel" class="plain">Cancel</button>
+                    </div>
+                    <p class="error" role="alert"></p>
+                </form>
+                <form id="invite-form" class="dialog">
+                    <h2>Invite a user</h2>
+                    <p>They get an email with a link to set their own password. The link works for 48 hours.</p>
+                    <div class="grid2">
+                        <div>
+                            <label for="invite-email">Email</label>
+                            <input id="invite-email" type="email" required autocomplete="off" placeholder="name@example.com">
+                        </div>
+                        <div>
+                            <label for="invite-type">Account type</label>
+                            <select id="invite-type">
+                                <option value="admin">admin</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button>Send invite</button>
+                    </div>
+                    <p class="error" role="alert"></p>
+                </form>
             </div>
             <div id="tab-activity" class="tab" hidden>
                 <p>Activity arrives in a later step.</p>

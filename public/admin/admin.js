@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const screens = ["sign-in", "check", "panel"];
 let useBackup = false;
+let myEmail = "";
 
 function show(name) {
   for (const screen of screens) $(screen).hidden = screen !== name;
@@ -33,6 +34,7 @@ function openTab(name) {
   document.querySelectorAll(".tab").forEach((tab) => {
     tab.hidden = tab.id !== `tab-${name}`;
   });
+  if (name === "users") loadUsers().catch((error) => ($("users-note").textContent = error.message));
 }
 
 function cell(text, className) {
@@ -109,6 +111,77 @@ async function loadLinks() {
   $("links-empty").hidden = data.links.length > 0;
 }
 
+function hoursLeft(value) {
+  const ms = new Date(value.replace(" ", "T") + "Z") - Date.now();
+  return Math.ceil(ms / 3600000);
+}
+
+function userStatus(user) {
+  if (user.active) return "Active";
+  const hours = user.invite_expires_at ? hoursLeft(user.invite_expires_at) : 0;
+  return hours > 0 ? `Invited, expires in ${hours} h` : "Invite expired";
+}
+
+let editingUser = null;
+
+function openUserEdit(user) {
+  editingUser = user.email;
+  $("user-email").value = user.email;
+  $("user-type").value = user.account_type;
+  $("user-form").querySelector(".error").textContent = "";
+  $("user-form").hidden = false;
+  $("user-email").focus();
+}
+
+async function resendInvite(user) {
+  try {
+    const data = await call(`/api/admin/users/${encodeURIComponent(user.email)}/invite`, {});
+    $("users-note").textContent = data.email_sent
+      ? `A new invite went to ${data.email}. The old link no longer works.`
+      : "The email could not be sent. Try again in a minute.";
+    await loadUsers();
+  } catch (error) {
+    $("users-note").textContent = error.message;
+  }
+}
+
+async function removeUser(user) {
+  if (!confirm(`Delete ${user.email}? Their links will belong to Guest.`)) return;
+  try {
+    await call(`/api/admin/users/${encodeURIComponent(user.email)}`, undefined, "DELETE");
+    $("users-note").textContent = `Deleted ${user.email}`;
+    if (editingUser === user.email) $("user-form").hidden = true;
+    await loadUsers();
+  } catch (error) {
+    $("users-note").textContent = error.message;
+  }
+}
+
+async function loadUsers() {
+  const data = await call("/api/admin/users");
+  $("users-body").replaceChildren(...data.users.map((user) => {
+    const me = user.email.toLowerCase() === myEmail.toLowerCase();
+    const row = document.createElement("tr");
+    const email = cell(user.email);
+    if (me) {
+      const badge = document.createElement("span");
+      badge.className = "badge";
+      badge.textContent = "you";
+      email.append(badge);
+    }
+    const status = cell(userStatus(user));
+    if (!user.active) status.classList.add("guest");
+    row.append(email, cell(user.account_type), status, cell(shortDate(user.created_at)));
+    const acts = document.createElement("td");
+    acts.className = "acts";
+    acts.append(button("Edit", "plain", () => openUserEdit(user)));
+    if (!user.active) acts.append(button("Resend invite", "plain", () => resendInvite(user)));
+    if (!me) acts.append(button("Delete", "danger", () => removeUser(user)));
+    row.append(acts);
+    return row;
+  }));
+}
+
 async function openPanel() {
   let me;
   try {
@@ -117,6 +190,7 @@ async function openPanel() {
     show("sign-in");
     return;
   }
+  myEmail = me.email;
   $("who").textContent = me.email;
   show("panel");
   openTab("links");
@@ -232,6 +306,56 @@ $("edit-form").addEventListener("submit", async (event) => {
 
 $("edit-cancel").addEventListener("click", () => {
   $("edit-form").hidden = true;
+});
+
+$("invite-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  busy(form, true);
+  form.querySelector(".error").textContent = "";
+  try {
+    const data = await call("/api/admin/users", {
+      email: $("invite-email").value,
+      account_type: $("invite-type").value,
+    });
+    $("invite-email").value = "";
+    $("users-note").textContent = data.email_sent
+      ? `Invite sent to ${data.email}.`
+      : `${data.email} was added, but the email could not be sent. Use Resend invite.`;
+    await loadUsers();
+  } catch (error) {
+    form.querySelector(".error").textContent = error.message;
+  } finally {
+    busy(form, false);
+  }
+});
+
+$("user-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  busy(form, true);
+  try {
+    const email = $("user-email").value.trim();
+    await call(`/api/admin/users/${encodeURIComponent(editingUser)}`, {
+      email,
+      account_type: $("user-type").value,
+    }, "PUT");
+    if (editingUser.toLowerCase() === myEmail.toLowerCase()) {
+      myEmail = email;
+      $("who").textContent = email;
+    }
+    form.hidden = true;
+    $("users-note").textContent = `Saved ${email}`;
+    await loadUsers();
+  } catch (error) {
+    form.querySelector(".error").textContent = error.message;
+  } finally {
+    busy(form, false);
+  }
+});
+
+$("user-cancel").addEventListener("click", () => {
+  $("user-form").hidden = true;
 });
 
 let searchTimer;
