@@ -10,7 +10,7 @@ class FakeD1:
     """Runs D1 queries on an in-memory SQLite database. D1 is SQLite underneath."""
 
     def __init__(self):
-        self.conn = sqlite3.connect(":memory:")
+        self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         for migration in sorted(MIGRATIONS.glob("*.sql")):
             self.conn.executescript(migration.read_text())
