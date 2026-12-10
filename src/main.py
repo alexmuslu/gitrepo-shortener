@@ -3,7 +3,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from backup_codes import replace_backup_codes
-from links import find_code, find_repo, get_or_create_code
+from links import find_code, find_repo, get_or_create_code, list_links
 from mail import EmailFailed, resend_mailer
 from repo import GitHubUnavailable, parse_repo, repo_exists
 from sessions import create_session, delete_session, find_session_user
@@ -109,6 +109,15 @@ async def current_user(
     return user_id
 
 
+async def check_repo(repo: str, fetch) -> None:
+    try:
+        exists = await repo_exists(repo, fetch)
+    except GitHubUnavailable:
+        raise HTTPException(502, "GitHub is not answering. Try again in a minute.")
+    if not exists:
+        raise HTTPException(404, f"No public repo at github.com/{repo}")
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -132,14 +141,35 @@ async def create_link(
 
     code = await find_code(db, repo)
     if code is None:
-        try:
-            exists = await repo_exists(repo, fetch)
-        except GitHubUnavailable:
-            raise HTTPException(502, "GitHub is not answering. Try again in a minute.")
-        if not exists:
-            raise HTTPException(404, f"No public repo at github.com/{repo}")
+        await check_repo(repo, fetch)
         code = await get_or_create_code(db, repo)
 
+    saved_repo = await find_repo(db, code)
+    return Link(code=code, repo=saved_repo, short_url=f"{request.base_url}{code}")
+
+
+@app.get("/api/admin/links")
+async def admin_links(
+    search: str = "", user_id: int = Depends(current_user), db=Depends(get_db)
+):
+    return {"links": await list_links(db, search)}
+
+
+@app.post("/api/admin/links")
+async def admin_add_link(
+    body: LinkRequest,
+    request: Request,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+    fetch=Depends(get_fetch),
+) -> Link:
+    repo = parse_repo(body.url)
+    if repo is None:
+        raise HTTPException(400, "Paste a link like https://github.com/owner/repo")
+    if code := await find_code(db, repo):
+        raise HTTPException(409, f"github.com/{repo} already has the code {code}")
+    await check_repo(repo, fetch)
+    code = await get_or_create_code(db, repo, user_id)
     saved_repo = await find_repo(db, code)
     return Link(code=code, repo=saved_repo, short_url=f"{request.base_url}{code}")
 
@@ -203,12 +233,14 @@ async def confirm_backup_code(
 async def new_backup_codes(user_id: int = Depends(current_user), db=Depends(get_db)):
     return {"codes": await replace_backup_codes(db, user_id)}
 
+
 @app.post("/api/trusted-devices/forget", status_code=204)
 async def forget_trusted_devices(
     response: Response, user_id: int = Depends(current_user), db=Depends(get_db)
 ):
     await forget_devices(db, user_id)
     clear_cookie(response, TRUSTED_COOKIE)
+
 
 @app.post("/api/logout", status_code=204)
 async def logout(

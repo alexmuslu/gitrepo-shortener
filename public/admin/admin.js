@@ -35,15 +35,48 @@ function openTab(name) {
   });
 }
 
+function cell(text, className) {
+  const td = document.createElement("td");
+  td.textContent = text ?? "Guest";
+  if (className) td.className = className;
+  if (text == null) td.classList.add("guest");
+  return td;
+}
+
+function shortDate(value) {
+  const date = new Date(value.replace(" ", "T") + "Z");
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+async function loadLinks() {
+  const search = encodeURIComponent($("search").value);
+  const data = await call(`/api/admin/links?search=${search}`);
+  $("links-body").replaceChildren(...data.links.map((link) => {
+    const row = document.createElement("tr");
+    row.append(
+      cell(link.code, "code"),
+      cell(link.repo),
+      cell(link.holder),
+      cell(link.creator),
+      cell(shortDate(link.created_at)),
+    );
+    return row;
+  }));
+  $("links-empty").hidden = data.links.length > 0;
+}
+
 async function openPanel() {
+  let me;
   try {
-    const me = await call("/api/me");
-    $("who").textContent = me.email;
-    show("panel");
-    openTab("links");
+    me = await call("/api/me");
   } catch {
     show("sign-in");
+    return;
   }
+  $("who").textContent = me.email;
+  show("panel");
+  openTab("links");
+  await loadLinks().catch((error) => ($("links-note").textContent = error.message));
 }
 
 function openCheck(next) {
@@ -111,6 +144,28 @@ $("sign-out").addEventListener("click", async () => {
 
 document.querySelectorAll(".tabs button").forEach((tab) => {
   tab.addEventListener("click", () => openTab(tab.dataset.tab));
+});
+
+$("add-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  busy(form, true);
+  try {
+    const link = await call("/api/admin/links", { url: $("new-url").value });
+    $("new-url").value = "";
+    $("links-note").textContent = `Added ${link.short_url}`;
+    await loadLinks();
+  } catch (error) {
+    $("links-note").textContent = error.message;
+  } finally {
+    busy(form, false);
+  }
+});
+
+let searchTimer;
+$("search").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadLinks, 250);
 });
 
 $("new-codes").addEventListener("click", async () => {

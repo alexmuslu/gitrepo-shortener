@@ -61,7 +61,30 @@
             </nav>
 
             <div id="tab-links" class="tab" hidden>
-                <p>Links arrive in the next step.</p>
+                <form id="add-form" class="row">
+                    <label for="new-url" class="hidden-label">GitHub repo link</label>
+                    <input id="new-url" placeholder="https://github.com/owner/repo" required autocomplete="off"
+                        autocapitalize="none" spellcheck="false">
+                    <button>Add link</button>
+                </form>
+                <p class="note" id="links-note" role="status"></p>
+                <label for="search" class="hidden-label">Search links</label>
+                <input id="search" type="search" placeholder="Search by code or repo" autocomplete="off">
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Code</th>
+                                <th>Goes to</th>
+                                <th>Holder</th>
+                                <th>Created by</th>
+                                <th>Created</th>
+                            </tr>
+                        </thead>
+                        <tbody id="links-body"></tbody>
+                    </table>
+                </div>
+                <p id="links-empty" class="empty" hidden>No links yet.</p>
             </div>
             <div id="tab-users" class="tab" hidden>
                 <p>Users arrive in a later step.</p>
