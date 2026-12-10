@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>gitrepo.co.nz: short links for GitHub repos</title>
+    <meta name="description" content="Paste a public GitHub repo link and get a six-character short link.">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&display=swap">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <main>
+        <h1>gitrepo.co.nz/</h1>
+        <div class="slots" id="slots" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+
+        <p>Paste a public GitHub repo and get a six-character link to it.</p>
+
+        <form id="form">
+            <label class="label" for="url">GitHub repo link</label>
+            <input id="url" name="url" placeholder="https://github.com/owner/repo" required maxlength="500"
+                autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="status" autofocus>
+            <button id="submit">Get link</button>
+        </form>
+
+        <div id="status" role="status">
+            <span id="message"></span>
+            <div id="result" hidden>
+                <a id="link"></a>
+                <button type="button" id="copy">Copy link</button>
+            </div>
+        </div>
+    </main>
+    <script src="app.js" type="module"></script>
+</body>
+
+</html>
