@@ -6,8 +6,12 @@ from sessions import hash_token
 INVITE_LENGTH = "+48 hours"
 
 
-async def create_invite(db, user_id: int) -> str:
+async def cancel_invite(db, user_id: int) -> None:
     await db.prepare("DELETE FROM invites WHERE user_id = ?").bind(user_id).run()
+
+
+async def create_invite(db, user_id: int) -> str:
+    await cancel_invite(db, user_id)
     token = secrets.token_urlsafe(32)
     sql = (
         "INSERT INTO invites (token_hash, user_id, expires_at) "

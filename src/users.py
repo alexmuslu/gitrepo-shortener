@@ -47,9 +47,14 @@ async def add_user(db, email: str, account_type: str) -> int:
     return await db.prepare(sql).bind(email, account_type).first("id")
 
 
-async def change_user(db, user_id: int, email: str, account_type: str) -> None:
-    sql = "UPDATE users SET email = ?, account_type = ? WHERE id = ?"
-    await db.prepare(sql).bind(email, account_type, user_id).run()
+async def change_email(db, user_id: int, email: str) -> None:
+    sql = "UPDATE users SET email = ? WHERE id = ?"
+    await db.prepare(sql).bind(email, user_id).run()
+
+
+async def change_account_type(db, user_id: int, account_type: str) -> None:
+    sql = "UPDATE users SET account_type = ? WHERE id = ?"
+    await db.prepare(sql).bind(account_type, user_id).run()
 
 
 async def count_active_admins(db) -> int:

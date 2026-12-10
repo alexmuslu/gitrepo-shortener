@@ -132,6 +132,7 @@ function openUserEdit(user) {
   $("user-email").value = user.email;
   $("user-type").value = user.account_type;
   $("user-form").querySelector(".error").textContent = "";
+  $("email-check").hidden = true;
   $("user-form").hidden = false;
   $("user-email").focus();
 }
@@ -353,28 +354,65 @@ $("invite-form").addEventListener("submit", async (event) => {
   }
 });
 
+function openEmailCheck(newEmail, sentTo) {
+  $("email-check-note").textContent = sentTo.toLowerCase() === newEmail.toLowerCase()
+    ? `We sent a 6-digit code to ${sentTo} to check the new address. It works for 10 minutes.`
+    : `We sent a 6-digit code to ${sentTo}. Ask them for it to change their email to ${newEmail}. It works for 10 minutes.`;
+  $("email-code").value = "";
+  $("email-check").querySelector(".error").textContent = "";
+  $("email-check").hidden = false;
+  $("email-code").focus();
+}
+
+async function refreshMe() {
+  myEmail = (await call("/api/me")).email;
+  $("who").textContent = myEmail;
+}
+
 $("user-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
   busy(form, true);
   try {
     const email = $("user-email").value.trim();
-    await call(`/api/admin/users/${encodeURIComponent(editingUser)}`, {
+    const data = await call(`/api/admin/users/${encodeURIComponent(editingUser)}`, {
       email,
       account_type: $("user-type").value,
     }, "PUT");
-    if (editingUser.toLowerCase() === myEmail.toLowerCase()) {
-      myEmail = email;
-      $("who").textContent = email;
-    }
     form.hidden = true;
-    $("users-note").textContent = `Saved ${email}`;
+    if (data.next === "code") {
+      $("users-note").textContent = "";
+      openEmailCheck(email, data.sent_to);
+    } else {
+      $("users-note").textContent = `Saved ${email}`;
+    }
     await loadUsers();
   } catch (error) {
     form.querySelector(".error").textContent = error.message;
   } finally {
     busy(form, false);
   }
+});
+
+$("email-check").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  busy(form, true);
+  try {
+    const data = await call("/api/admin/users/email-code", { code: $("email-code").value });
+    form.hidden = true;
+    $("users-note").textContent = `Saved ${data.email}`;
+    await refreshMe();
+    await loadUsers();
+  } catch (error) {
+    form.querySelector(".error").textContent = error.message;
+  } finally {
+    busy(form, false);
+  }
+});
+
+$("email-check-cancel").addEventListener("click", () => {
+  $("email-check").hidden = true;
 });
 
 $("user-cancel").addEventListener("click", () => {

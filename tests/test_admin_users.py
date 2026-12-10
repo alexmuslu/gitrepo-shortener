@@ -147,7 +147,7 @@ def test_bad_invites_are_refused(admin, email, account_type, status):
 def test_change_a_users_email(admin):
     invite(admin)
     body = {"email": "jane@new.example.com", "account_type": "admin"}
-    assert admin.put(f"/api/admin/users/{NEW}", json=body).status_code == 204
+    assert admin.put(f"/api/admin/users/{NEW}", json=body).json() == {"next": "done"}
     assert "jane@new.example.com" in users(admin)
 
 

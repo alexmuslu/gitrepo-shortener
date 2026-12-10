@@ -5,7 +5,8 @@ from pydantic import BaseModel
 from activity import list_activity, record
 from backup_codes import replace_backup_codes
 from codes import clean_custom_code
-from invites import accept_invite, create_invite, invited_user
+from email_changes import finish_email_change, start_email_change
+from invites import accept_invite, cancel_invite, create_invite, invited_user
 from links import (
     add_link_with_code,
     delete_link,
@@ -31,7 +32,8 @@ from two_step import (
 from users import (
     ACCOUNT_TYPES,
     add_user,
-    change_user,
+    change_account_type,
+    change_email,
     check_login,
     clean_email,
     count_active_admins,
@@ -52,6 +54,7 @@ LOGIN_CHECK_SECONDS = 10 * 60
 TRUSTED_COOKIE = "trusted_device"
 TRUSTED_SECONDS = 30 * 24 * 60 * 60
 DELETE_CHECK_COOKIE = "delete_check"
+EMAIL_CHECK_COOKIE = "email_check"
 
 
 class LinkRequest(BaseModel):
@@ -401,27 +404,105 @@ async def admin_resend_invite(
     return {"email": saved_email, "email_sent": sent}
 
 
-@app.put("/api/admin/users/{email}", status_code=204)
+async def email_check_needed(db, user_id: int, target: int) -> bool:
+    if target == user_id:
+        return True
+    return await find_account_type(db, target) == "admin" and await is_active(
+        db, target
+    )
+
+
+async def free_email(db, email: str, target: int) -> None:
+    other = await find_user_id(db, email)
+    if other and other != target:
+        raise HTTPException(409, f"There is already a user with the email {email}")
+
+
+async def send_email_code(
+    db, mailer, user_id: int, target: int, old_email: str, new_email: str
+) -> tuple[str, str]:
+    token, code = await start_email_change(db, target, user_id, new_email)
+    if target == user_id:
+        to = new_email
+        subject = "Confirm your new gitrepo.co.nz email"
+        text = (
+            f"Your code to confirm this email address is {code}. "
+            "It works for 10 minutes. If you did not ask for this, ignore this email."
+        )
+    else:
+        to = old_email
+        asker = await find_email(db, user_id)
+        subject = "An admin wants to change your gitrepo.co.nz email"
+        text = (
+            f"{asker} wants to change the email of your gitrepo.co.nz account "
+            f"to {new_email}. Your code is {code}. It works for 10 minutes. "
+            f"Give this code to {asker} only if you agree."
+        )
+    try:
+        await mailer(to, subject, text)
+    except EmailFailed:
+        raise HTTPException(502, "Could not send the code. Try again in a minute.")
+    return token, to
+
+
+@app.put("/api/admin/users/{email}")
 async def admin_change_user(
     email: str,
     body: UserRequest,
+    response: Response,
     user_id: int = Depends(current_user),
     db=Depends(get_db),
+    mailer=Depends(get_mailer),
 ):
     target = await target_user(db, email)
     new_email, account_type = user_fields(body)
-    other = await find_user_id(db, new_email)
-    if other and other != target:
-        raise HTTPException(409, f"There is already a user with the email {new_email}")
+    await free_email(db, new_email, target)
     old_email = await find_email(db, target)
     old_type = await find_account_type(db, target)
-    await change_user(db, target, new_email, account_type)
-    if new_email != old_email:
-        await record(db, user_id, "Changed user email", new_email, old_email, new_email)
+    needs_check = await email_check_needed(db, user_id, target)
+
     if account_type != old_type:
+        await change_account_type(db, target, account_type)
         await record(
-            db, user_id, "Changed account type", new_email, old_type, account_type
+            db, user_id, "Changed account type", old_email, old_type, account_type
         )
+
+    if new_email == old_email:
+        return {"next": "done"}
+
+    if not needs_check:
+        await change_email(db, target, new_email)
+        await cancel_invite(db, target)
+        await record(db, user_id, "Changed user email", new_email, old_email, new_email)
+        return {"next": "done"}
+
+    token, sent_to = await send_email_code(
+        db, mailer, user_id, target, old_email, new_email
+    )
+    set_cookie(response, EMAIL_CHECK_COOKIE, token, LOGIN_CHECK_SECONDS)
+    return {"next": "code", "sent_to": sent_to}
+
+
+@app.post("/api/admin/users/email-code", dependencies=LIMITED)
+async def confirm_email_change(
+    body: CodeCheck,
+    response: Response,
+    user_id: int = Depends(current_user),
+    db=Depends(get_db),
+    email_check: str | None = Cookie(default=None),
+):
+    change = None
+    if email_check:
+        change = await finish_email_change(db, email_check, body.code.strip(), user_id)
+    if change is None:
+        raise HTTPException(401, "Wrong or expired code")
+    target, new_email = change
+    await free_email(db, new_email, target)
+    old_email = await find_email(db, target)
+    await change_email(db, target, new_email)
+    clear_cookie(response, EMAIL_CHECK_COOKIE)
+    await record(db, user_id, "Changed user email", new_email, old_email, new_email)
+    return {"email": new_email}
 
 
 @app.get("/api/admin/activity")

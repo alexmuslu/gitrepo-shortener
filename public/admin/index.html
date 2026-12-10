@@ -135,6 +135,17 @@
                     </div>
                     <p class="error" role="alert"></p>
                 </form>
+                <form id="email-check" class="dialog" hidden>
+                    <h2>Confirm the new email</h2>
+                    <p id="email-check-note"></p>
+                    <label for="email-code">Code</label>
+                    <input id="email-code" class="code" autocomplete="one-time-code" required>
+                    <div class="actions">
+                        <button>Confirm</button>
+                        <button type="button" id="email-check-cancel" class="plain">Cancel</button>
+                    </div>
+                    <p class="error" role="alert"></p>
+                </form>
                 <form id="invite-form" class="dialog">
                     <h2>Invite a user</h2>
                     <p>They get an email with a link to set their own password. The link works for 48 hours.</p>
