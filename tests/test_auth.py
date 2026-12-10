@@ -1,15 +1,24 @@
 import re
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from mail import EmailFailed
-from main import app, get_db, get_mailer
+from main import app, get_db, get_login_limiter, get_mailer
 from passwords import hash_password
 
 EMAIL = "admin@example.com"
 PASSWORD = "k7#Vq9mZ!p"
 
+class FakeLimiter:
+    def __init__(self, allowed=1000):
+        self.allowed = allowed
+        self.calls = 0
+
+    async def limit(self, options):
+        self.calls += 1
+        return SimpleNamespace(success=self.calls <= self.allowed)
 
 class FakeMailer:
     def __init__(self):
@@ -38,6 +47,7 @@ def client(db, mailer):
     )
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_mailer] = lambda: mailer
+    app.dependency_overrides[get_login_limiter] = lambda: FakeLimiter()
     yield TestClient(app, base_url="https://testserver")
     app.dependency_overrides.clear()
 
@@ -188,3 +198,11 @@ def test_forgotten_device_needs_the_code_again(client, mailer):
     client.post("/api/logout")
     client.cookies.set("trusted_device", trusted)
     assert login(client).json() == {"next": "code"}
+
+
+def test_too_many_sign_in_attempts_are_refused(client):
+    limiter = FakeLimiter(allowed=5)
+    app.dependency_overrides[get_login_limiter] = lambda: limiter
+    statuses = [login(client, password="wrong").status_code for _ in range(6)]
+    assert statuses == [401] * 5 + [429]
+    assert login(client).status_code == 429

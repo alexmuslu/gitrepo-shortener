@@ -125,6 +125,21 @@ def get_limiter(request: Request):
     return request.scope["env"].LIMITER
 
 
+def get_login_limiter(request: Request):
+    return request.scope["env"].LOGIN_LIMITER
+
+
+async def limit_attempts(
+    request: Request, limiter=Depends(get_login_limiter)
+) -> None:
+    ip = request.headers.get("cf-connecting-ip", "unknown")
+    if not (await limiter.limit({"key": ip})).success:
+        raise HTTPException(429, "Too many attempts. Wait a minute and try again.")
+
+
+LIMITED = [Depends(limit_attempts)]
+
+
 async def cloudflare_post(url, headers, body):
     from workers import fetch
 
@@ -414,7 +429,7 @@ async def admin_activity(user_id: int = Depends(current_user), db=Depends(get_db
     return {"activity": await list_activity(db)}
 
 
-@app.post("/api/invite/check")
+@app.post("/api/invite/check", dependencies=LIMITED)
 async def check_invite(body: InviteCheck, db=Depends(get_db)):
     user_id = await invited_user(db, body.token)
     if user_id is None:
@@ -422,7 +437,7 @@ async def check_invite(body: InviteCheck, db=Depends(get_db)):
     return {"email": await find_email(db, user_id)}
 
 
-@app.post("/api/invite/accept", status_code=204)
+@app.post("/api/invite/accept", status_code=204, dependencies=LIMITED)
 async def answer_invite(body: InviteAnswer, db=Depends(get_db)):
     if not is_strong(body.password):
         raise HTTPException(
@@ -434,7 +449,7 @@ async def answer_invite(body: InviteAnswer, db=Depends(get_db)):
         raise HTTPException(404, "This invite link is not valid or has expired")
 
 
-@app.post("/api/login")
+@app.post("/api/login", dependencies=LIMITED)
 async def login(
     body: LoginRequest,
     response: Response,
@@ -463,7 +478,7 @@ async def login(
     return {"next": "code"}
 
 
-@app.post("/api/login/code", status_code=204)
+@app.post("/api/login/code", status_code=204, dependencies=LIMITED)
 async def confirm_code(
     body: CodeRequest,
     response: Response,
@@ -476,7 +491,7 @@ async def confirm_code(
     await finish_sign_in(db, response, user_id, body.trust_device)
 
 
-@app.post("/api/login/backup-code", status_code=204)
+@app.post("/api/login/backup-code", status_code=204, dependencies=LIMITED)
 async def confirm_backup_code(
     body: CodeRequest,
     response: Response,
@@ -521,7 +536,7 @@ async def me(user_id: int = Depends(current_user), db=Depends(get_db)):
     return {"email": await find_email(db, user_id)}
 
 
-@app.post("/api/me/delete-code")
+@app.post("/api/me/delete-code", dependencies=LIMITED)
 async def send_delete_code(
     body: PasswordCheck,
     response: Response,
