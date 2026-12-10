@@ -27,3 +27,5 @@ def verify_password(password: str, stored: str) -> bool:
     parts = stored.split("$")
     if len(parts) != 3 or parts[0] != ALGORITHM:
         return False
+    _, salt, digest = parts
+    return hmac.compare_digest(_digest(salt, password), digest)
