@@ -19,7 +19,7 @@
     <main>
         <section id="sign-in" class="screen narrow" hidden>
             <h1>gitrepo<span>.co.nz/</span><br>login</h1>
-            <p>Log in to your account.</p>
+            <p id="sign-in-note">Log in to your account.</p>
             <form id="sign-in-form">
                 <label for="email">Email</label>
                 <input id="email" type="email" autocomplete="username" required>
@@ -28,6 +28,34 @@
                 <button class="wide">Login</button>
                 <p class="error" role="alert"></p>
             </form>
+                        <div class="links">
+                <a href="#" id="forgot">Forgot password?</a>
+            </div>
+        </section>
+
+        <section id="reset" class="screen narrow" hidden>
+            <h1>gitrepo<span>.co.nz/</span><br>new password</h1>
+            <p id="reset-note"></p>
+            <form id="reset-start">
+                <label for="reset-email">Email</label>
+                <input id="reset-email" type="email" autocomplete="username" required>
+                <button class="wide">Send code</button>
+                <p class="error" role="alert"></p>
+            </form>
+            <form id="reset-finish" hidden>
+                <label for="reset-code">Code</label>
+                <input id="reset-code" class="code" autocomplete="one-time-code" required>
+                <label for="new-password">New password</label>
+                <input id="new-password" type="password" autocomplete="new-password" required>
+                <label for="new-password-again">New password again</label>
+                <input id="new-password-again" type="password" autocomplete="new-password" required>
+                <p>10-128 characters with a lowercase letter, an uppercase letter, a digit and a symbol. No spaces.</p>
+                <button class="wide">Save password</button>
+                <p class="error" role="alert"></p>
+            </form>
+            <div class="links">
+                <a href="#" id="back-to-login">Back to login</a>
+            </div>
         </section>
 
         <section id="check" class="screen narrow" hidden>

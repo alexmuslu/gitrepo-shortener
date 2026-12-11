@@ -1,7 +1,7 @@
 import json
 import re
 
-from passwords import verify_password
+from passwords import hash_password, verify_password
 
 EMAIL = re.compile(r"[^@\s']+@[^@\s']+\.[^@\s']+")
 ACCOUNT_TYPES = {"admin"}
@@ -51,6 +51,9 @@ async def change_email(db, user_id: int, email: str) -> None:
     sql = "UPDATE users SET email = ? WHERE id = ?"
     await db.prepare(sql).bind(email, user_id).run()
 
+async def set_password(db, user_id: int, password: str) -> None:
+    sql = "UPDATE users SET password_hash = ? WHERE id = ?"
+    await db.prepare(sql).bind(hash_password(password), user_id).run()
 
 async def change_account_type(db, user_id: int, account_type: str) -> None:
     sql = "UPDATE users SET account_type = ? WHERE id = ?"

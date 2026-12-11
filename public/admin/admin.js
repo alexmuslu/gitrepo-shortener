@@ -1,10 +1,11 @@
 const $ = (id) => document.getElementById(id);
-const screens = ["sign-in", "check", "panel"];
+const screens = ["sign-in", "check", "reset", "panel"];
 let useBackup = false;
 let myEmail = "";
 
 function show(name) {
   for (const screen of screens) $(screen).hidden = screen !== name;
+  if (name !== "sign-in") $("sign-in-note").textContent = "Log in to your account.";
   document.querySelectorAll(".error").forEach((el) => (el.textContent = ""));
 }
 
@@ -277,6 +278,80 @@ $("use-backup").addEventListener("click", (event) => {
 $("start-again").addEventListener("click", (event) => {
   event.preventDefault();
   show("sign-in");
+});
+
+function openReset() {
+  $("reset-note").textContent = "Type your email and we will send you a code.";
+  $("reset-email").value = $("email").value.trim();
+  $("reset-start").hidden = false;
+  $("reset-finish").hidden = true;
+  show("reset");
+  $("reset-email").focus();
+}
+
+function backToLogin(note) {
+  $("sign-in-note").textContent = note;
+  show("sign-in");
+  $("email").focus();
+}
+
+$("forgot").addEventListener("click", (event) => {
+  event.preventDefault();
+  openReset();
+});
+
+$("back-to-login").addEventListener("click", (event) => {
+  event.preventDefault();
+  backToLogin("Log in to your account.");
+});
+
+$("reset-start").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  busy(form, true);
+  try {
+    const email = $("reset-email").value.trim();
+    await call("/api/password/reset-code", { email });
+    $("reset-note").textContent =
+      `If ${email} has an account, we sent a 6-digit code to it. It works for 10 minutes.`;
+    form.hidden = true;
+    $("reset-code").value = "";
+    $("new-password").value = "";
+    $("new-password-again").value = "";
+    $("reset-finish").querySelector(".error").textContent = "";
+    $("reset-finish").hidden = false;
+    $("reset-code").focus();
+  } catch (error) {
+    form.querySelector(".error").textContent = error.message;
+  } finally {
+    busy(form, false);
+  }
+});
+
+$("reset-finish").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const error = form.querySelector(".error");
+  if ($("new-password").value !== $("new-password-again").value) {
+    error.textContent = "The two passwords are not the same.";
+    return;
+  }
+  busy(form, true);
+  try {
+    await call("/api/password/reset", {
+      code: $("reset-code").value,
+      password: $("new-password").value,
+    });
+    $("new-password").value = "";
+    $("new-password-again").value = "";
+    $("email").value = $("reset-email").value.trim();
+    $("password").value = "";
+    backToLogin("Your password is changed. Log in with the new one.");
+  } catch (err) {
+    error.textContent = err.message;
+  } finally {
+    busy(form, false);
+  }
 });
 
 $("sign-out").addEventListener("click", async () => {

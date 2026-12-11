@@ -1,3 +1,5 @@
+import secrets
+
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
@@ -20,7 +22,12 @@ from links import (
 from mail import EmailFailed, resend_mailer
 from passwords import is_strong
 from repo import GitHubUnavailable, parse_repo, repo_exists
-from sessions import create_session, delete_session, find_session_user
+from sessions import (
+    create_session,
+    delete_session,
+    end_all_sessions,
+    find_session_user,
+)
 from two_step import (
     finish_login_check,
     finish_with_backup_code,
@@ -43,6 +50,7 @@ from users import (
     is_active,
     list_users,
     remove_user,
+    set_password,
 )
 
 app = FastAPI()
@@ -55,6 +63,7 @@ TRUSTED_COOKIE = "trusted_device"
 TRUSTED_SECONDS = 30 * 24 * 60 * 60
 DELETE_CHECK_COOKIE = "delete_check"
 EMAIL_CHECK_COOKIE = "email_check"
+RESET_CHECK_COOKIE = "reset_check"
 
 
 class LinkRequest(BaseModel):
@@ -92,6 +101,15 @@ class PasswordCheck(BaseModel):
 
 class CodeCheck(BaseModel):
     code: str
+
+
+class ResetStart(BaseModel):
+    email: str
+
+
+class ResetFinish(BaseModel):
+    code: str
+    password: str
 
 
 class LoginRequest(BaseModel):
@@ -183,7 +201,7 @@ async def current_user(
 ) -> int:
     user_id = await find_session_user(db, session) if session else None
     if user_id is None:
-        raise HTTPException(401, "Sign in first")
+        raise HTTPException(401, "Log in first")
     return user_id
 
 
@@ -242,6 +260,15 @@ async def send_invite(db, mailer, request: Request, user_id: int, email: str) ->
     except EmailFailed:
         return False
     return True
+
+
+def strong_password(password: str) -> None:
+    if not is_strong(password):
+        raise HTTPException(
+            400,
+            "Use 10-128 characters with a lowercase letter, an uppercase letter, "
+            "a digit and a symbol, and no spaces.",
+        )
 
 
 async def not_last_admin(db) -> None:
@@ -517,12 +544,7 @@ async def check_invite(body: InviteCheck, db=Depends(get_db)):
 
 @app.post("/api/invite/accept", status_code=204, dependencies=LIMITED)
 async def answer_invite(body: InviteAnswer, db=Depends(get_db)):
-    if not is_strong(body.password):
-        raise HTTPException(
-            400,
-            "Use 10-128 characters with a lowercase letter, an uppercase letter, "
-            "a digit and a symbol, and no spaces.",
-        )
+    strong_password(body.password)
     if not await accept_invite(db, body.token, body.password):
         raise HTTPException(404, "This invite link is not valid or has expired")
 
@@ -548,8 +570,8 @@ async def login(
     try:
         await mailer(
             await find_email(db, user_id),
-            "Your gitrepo.co.nz sign-in code",
-            f"Your sign-in code is {code}. It works for 10 minutes.",
+            "Your gitrepo.co.nz login code",
+            f"Your login code is {code}. It works for 10 minutes.",
         )
     except EmailFailed:
         return {"next": "backup_code"}
@@ -580,6 +602,53 @@ async def confirm_backup_code(
     if login_check:
         user_id = await finish_with_backup_code(db, login_check, body.code)
     await finish_sign_in(db, response, user_id, body.trust_device)
+
+
+@app.post("/api/password/reset-code", dependencies=LIMITED)
+async def send_reset_code(
+    body: ResetStart,
+    response: Response,
+    db=Depends(get_db),
+    mailer=Depends(get_mailer),
+):
+    email = clean_email(body.email)
+    user_id = await find_user_id(db, email) if email else None
+    if user_id and await is_active(db, user_id):
+        token, code = await start_login_check(db, user_id, "reset")
+        try:
+            await mailer(
+                await find_email(db, user_id),
+                "Your gitrepo.co.nz password reset code",
+                f"Your code to reset your password is {code}. It works for 10 minutes. "
+                "If you did not ask for this, ignore this email.",
+            )
+        except EmailFailed:
+            raise HTTPException(502, "Could not send the code. Try again in a minute.")
+    else:
+        token = secrets.token_urlsafe(32)
+    set_cookie(response, RESET_CHECK_COOKIE, token, LOGIN_CHECK_SECONDS)
+    return {"next": "code"}
+
+
+@app.post("/api/password/reset", status_code=204, dependencies=LIMITED)
+async def reset_password(
+    body: ResetFinish,
+    response: Response,
+    db=Depends(get_db),
+    reset_check: str | None = Cookie(default=None),
+):
+    strong_password(body.password)
+    user_id = None
+    if reset_check:
+        user_id = await finish_login_check(
+            db, reset_check, body.code.strip(), "reset"
+        )
+    if user_id is None:
+        raise HTTPException(401, "Wrong or expired code")
+    await set_password(db, user_id, body.password)
+    await end_all_sessions(db, user_id)
+    clear_cookie(response, RESET_CHECK_COOKIE)
+    await record(db, user_id, "Reset password", await find_email(db, user_id))
 
 
 @app.post("/api/backup-codes")
@@ -626,7 +695,7 @@ async def send_delete_code(
     if await check_login(db, email, body.password) != user_id:
         raise HTTPException(401, "Wrong password")
     await not_last_admin(db)
-    token, code = await start_login_check(db, user_id)
+    token, code = await start_login_check(db, user_id, "delete")
     try:
         await mailer(
             email,
@@ -650,7 +719,9 @@ async def delete_my_account(
 ):
     checked = None
     if delete_check:
-        checked = await finish_login_check(db, delete_check, body.code.strip())
+        checked = await finish_login_check(
+            db, delete_check, body.code.strip(), "delete"
+        )
     if checked != user_id:
         raise HTTPException(401, "Wrong or expired code")
     await not_last_admin(db)
