@@ -2,6 +2,8 @@ const $ = (id) => document.getElementById(id);
 const screens = ["sign-in", "check", "reset", "panel"];
 let useBackup = false;
 let myEmail = "";
+const onLogin = location.pathname.startsWith("/login");
+if (onLogin) document.title = "Login · gitrepo.co.nz";
 
 function show(name) {
   for (const screen of screens) $(screen).hidden = screen !== name;
@@ -211,15 +213,22 @@ async function openPanel() {
   try {
     me = await call("/api/me");
   } catch {
-    show("sign-in");
+    if (onLogin) show("sign-in");
+    else location.replace("/login");
+    return;
+  }
+  if (onLogin) {
+    location.replace("/dashboard/");
     return;
   }
   myEmail = me.email;
   $("who").textContent = me.email;
+  const admin = me.account_type === "admin";
+  document.querySelectorAll("[data-admin]").forEach((el) => (el.hidden = !admin));
   resetDelete();
   show("panel");
-  openTab("links");
-  await loadLinks().catch((error) => ($("links-note").textContent = error.message));
+  openTab(admin ? "links" : "security");
+  if (admin) await loadLinks().catch((error) => ($("links-note").textContent = error.message));
 }
 
 function openCheck(next) {
@@ -356,7 +365,7 @@ $("reset-finish").addEventListener("submit", async (event) => {
 
 $("sign-out").addEventListener("click", async () => {
   await call("/api/logout", {});
-  show("sign-in");
+  location.replace("/login");
 });
 
 document.querySelectorAll(".tabs button").forEach((tab) => {
@@ -557,7 +566,7 @@ $("delete-finish").addEventListener("submit", async (event) => {
   $("delete-error").textContent = "";
   try {
     await call("/api/me", { code: $("delete-code").value }, "DELETE");
-    show("sign-in");
+    location.replace("/");
   } catch (error) {
     $("delete-error").textContent = error.message;
   } finally {

@@ -60,7 +60,7 @@ def test_invite_sends_an_email(admin, mailer):
     assert invite(admin).json() == {"email": NEW, "email_sent": True}
     to, subject, text = mailer.sent[-1]
     assert to == NEW
-    assert "/admin/invite/#token=" in text
+    assert "/dashboard/invite/#token=" in text
     user = users(admin)[NEW]
     assert user["active"] is False
     assert user["invite_expires_at"]
@@ -86,7 +86,7 @@ def test_accepted_invite_can_sign_in(admin, mailer):
     admin.cookies.clear()
     assert login(admin, NEW, NEW_PASSWORD).json() == {"next": "code"}
     assert send_code(admin, mailer.last_code()).status_code == 204
-    assert admin.get("/api/me").json() == {"email": NEW}
+    assert admin.get("/api/me").json()["email"] == NEW
 
 
 def test_invite_works_once(admin, mailer):

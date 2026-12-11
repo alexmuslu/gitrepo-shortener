@@ -30,7 +30,7 @@ def test_ten_different_codes(codes):
 def test_backup_code_signs_in(client, codes):
     login(client)
     assert backup(client, codes[0]).status_code == 204
-    assert client.get("/api/me").json() == {"email": EMAIL}
+    assert client.get("/api/me").json()["email"] == EMAIL
 
 
 def test_backup_code_works_once(client, codes):

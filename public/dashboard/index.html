@@ -6,13 +6,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex">
-    <title>Admin · gitrepo.co.nz</title>
-    <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+    <title>Dashboard · gitrepo.co.nz</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&display=swap">
-    <link rel="stylesheet" href="admin.css">
+    <link rel="stylesheet" href="/dashboard/admin.css">
 </head>
 
 <body>
@@ -76,15 +76,15 @@
 
         <section id="panel" class="screen" hidden>
             <div class="top">
-                <h1>gitrepo<span>.co.nz/</span>admin</h1>
+                <h1>gitrepo<span>.co.nz/</span>dashboard</h1>
                 <button type="button" id="sign-out" class="plain small">Logout</button>
             </div>
             <p class="who">Logged in as <span id="who"></span></p>
 
             <nav class="tabs" role="tablist">
-                <button type="button" role="tab" data-tab="links">Links</button>
-                <button type="button" role="tab" data-tab="users">Users</button>
-                <button type="button" role="tab" data-tab="activity">Activity</button>
+                <button type="button" role="tab" data-tab="links" data-admin>Links</button>
+                <button type="button" role="tab" data-tab="users" data-admin>Users</button>
+                <button type="button" role="tab" data-tab="activity" data-admin>Activity</button>
                 <button type="button" role="tab" data-tab="security">Security</button>
             </nav>
 
@@ -240,7 +240,7 @@
             </div>
         </section>
     </main>
-    <script src="admin.js" type="module"></script>
+    <script src="/dashboard/admin.js" type="module"></script>
 </body>
 
 </html>

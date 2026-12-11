@@ -11,7 +11,7 @@ Paste `https://github.com/owner/repo` and get a link like `gitrepo.co.nz/k3x9qa`
 - Checks that the repo exists and is public before making a link.
 - At most 10 new links a minute from one IP address.
 
-**Admin panel** at `/admin`, reached from the Login button on the home page
+**Dashboard** at `/dashboard`, reached from the Login button on the home page (`/login`). Admins see these tabs:
 - **Links:** search, add with an optional custom code (1-10 characters), change the code, target repo or holder, delete.
 - **Users:** invite by email, change email or account type. An email change needs a code sent to the account's current address.
 - **Activity:** who changed what and when, with old and new values.
@@ -62,9 +62,10 @@ Running costs are zero apart from the domain: everything runs on free plans.
 
 - **Serverless, no fixed cost:** free plans only, no server to patch, scales on its own.
 - **Static pages skip Python:** Cloudflare serves HTML, CSS and JS; the Worker only runs for API calls and redirects.
+- **One page, one dashboard:** `/login` and `/dashboard` are the same static page; every account type lands on `/dashboard` and sees the tabs for its type.
 - **One code per repo:** a case-insensitive unique index keeps the same repo on the same link.
 - **Readable codes:** no look-alike characters (`0`, `o`, `1`, `l`, `i`), always letters and digits.
-- **Reserved words:** custom codes cannot be `admin`, `api`, `login` and similar, so a link never hides a page.
+- **Reserved words:** custom codes cannot be `admin`, `api`, `login`, `dashboard` and similar, so a link never hides a page.
 - **No GitHub token:** repos are checked through the public git endpoint, so there is no key to leak or quota to hit.
 - **Only hashes stored:** sessions, codes, invites and backup codes are SHA-256 hashes; a database copy cannot log anyone in.
 - **Future-proof passwords:** stored as `sha256$salt$hash`, so the algorithm can change later.
@@ -84,7 +85,7 @@ Running costs are zero apart from the domain: everything runs on free plans.
 
 ```
 src/              FastAPI app (main.py) and one module per job: links, users, sessions, mail ...
-public/           Public site; public/admin/ is the admin panel
+public/           Public site; public/dashboard/ is the login page and dashboard; _redirects serves /login
 migrations/       D1 migrations, applied in order by the deploy workflow
 scripts/          create_admin.py prints the SQL for a new admin
 tests/            pytest suite
@@ -144,7 +145,7 @@ Run SQL in the Cloudflare dashboard: **Storage & databases → D1 → database �
 PYTHONPATH=src uv run python scripts/create_admin.py
 ```
 
-It asks for an email and password and prints an `INSERT`. Run it in the D1 console. Then log in at `/admin` and make backup codes in the Security tab.
+It asks for an email and password and prints an `INSERT`. Run it in the D1 console. Then log in at `/login` and make backup codes in the Security tab.
 
 **Reset a lost password**
 

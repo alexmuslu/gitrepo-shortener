@@ -46,6 +46,7 @@ def test_good_custom_codes(code, cleaned):
         "admin",
         "API",
         "www",
+        "dashboard",
     ],
 )
 def test_bad_custom_codes(code):
