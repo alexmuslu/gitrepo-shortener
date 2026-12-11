@@ -59,33 +59,24 @@ Running costs are zero apart from the domain: everything runs on free plans.
 
 ## Design decisions
 
-**Serverless with no fixed cost.** Everything runs on free plans: no server to patch or keep running, and the app scales with traffic on its own.
-
-**Static pages never run Python.** HTML, CSS and JavaScript are served by Cloudflare before the Worker starts, so only API calls and redirects use Worker CPU time.
-
-**One code per repo.** A unique index on the repo owner and name (case-insensitive) means the same repo always gets the same link and the table never holds duplicates.
-
-**Codes that are easy to read.** Generated codes leave out look-alike characters (`0`, `o`, `1`, `l`, `i`) and always mix letters and digits, so all-letter words stay free for custom codes. Custom codes cannot use reserved words such as `admin`, `api` or `login`, so a short link can never hide a page of the site.
-
-**Repo check without a GitHub token.** The app asks GitHub's git endpoint whether a repo can be cloned. There is no API key to leak and no API quota to run out of, and a GitHub outage returns a clear error instead of a wrong answer.
-
-**Only hashes are stored.** Session tokens, email codes, invite links and backup codes are saved as SHA-256 hashes, so a copy of the database cannot be used to log in. Passwords are salted and stored as `sha256$salt$hash`, so the algorithm can be changed later without breaking old accounts.
-
-**Extra checks for risky actions.** Deleting your account needs your password and an email code. An email change needs a code sent to the account's current address, so one admin cannot take over another admin's account.
-
-**Invite links that do not leak.** The invite token is in the part of the URL after `#`, which browsers never send to the server or to other sites. The page removes it from the address bar once it is used.
-
-**The database keeps itself consistent.** Foreign keys are enforced, and a trigger removes a deleted user's sessions, codes and invites and hands their links to Guest, even when the user is deleted by hand in the D1 console.
-
-**Lists come back as one value.** List queries build a single JSON value in SQLite (`json_group_array`), which avoids converting many JavaScript objects into Python inside the Worker.
-
-**Built to be tested.** The database, mailer, GitHub check and rate limiters are passed in with FastAPI dependencies, so tests swap in fakes. Tests run against SQLite with every real migration applied, and one test finds every route on its own and checks that each protected one refuses requests without a session, so new routes are covered without extra work.
-
-**Safe deploys.** Every push runs the tests first. Branches deploy to a separate dev Worker and database; only `main` reaches production. Migrations run before the new code is deployed.
-
-**Backups that cannot leak.** The repo is public, so the weekly backup is encrypted before it is uploaded and the passphrase never appears on the command line. It runs at 3:17 on Sunday morning, New Zealand time, when traffic is lowest.
-
-**Keys with the least power they need.** Dev and production have separate Resend keys that can only send email, and every secret lives in GitHub or Cloudflare, never in the repo.
+- **Serverless, no fixed cost:** free plans only, no server to patch, scales on its own.
+- **Static pages skip Python:** Cloudflare serves HTML, CSS and JS; the Worker only runs for API calls and redirects.
+- **One code per repo:** a case-insensitive unique index keeps the same repo on the same link.
+- **Readable codes:** no look-alike characters (`0`, `o`, `1`, `l`, `i`), always letters and digits.
+- **Reserved words:** custom codes cannot be `admin`, `api`, `login` and similar, so a link never hides a page.
+- **No GitHub token:** repos are checked through the public git endpoint, so there is no key to leak or quota to hit.
+- **Only hashes stored:** sessions, codes, invites and backup codes are SHA-256 hashes; a database copy cannot log anyone in.
+- **Future-proof passwords:** stored as `sha256$salt$hash`, so the algorithm can change later.
+- **Extra checks for risky actions:** account deletion needs password and email code; email changes need a code from the current address.
+- **Invite tokens stay private:** they sit after `#` in the URL, so they never reach the server or other sites.
+- **Self-cleaning database:** foreign keys plus a trigger tidy up after a user is deleted, even from the D1 console.
+- **One JSON value per list:** SQLite builds the list, so the Worker does not convert many JavaScript objects.
+- **Built to be tested:** database, mailer, GitHub check and rate limiters are injected, so tests use fakes.
+- **Real schema in tests:** every migration runs on in-memory SQLite before the tests.
+- **Routes checked automatically:** one test finds every route and checks protected ones refuse requests without a session.
+- **Safe deploys:** tests first, branches go to dev, only `main` reaches production, migrations before code.
+- **Backups that cannot leak:** encrypted before upload, passphrase never on the command line, run at a quiet hour.
+- **Least-power keys:** separate send-only Resend keys for dev and prod; secrets live in GitHub or Cloudflare, never in the repo.
 
 ## Project layout
 
