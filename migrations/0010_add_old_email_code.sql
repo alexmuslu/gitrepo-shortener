@@ -1,0 +1,1 @@
+ALTER TABLE email_changes ADD COLUMN old_code_hash TEXT;

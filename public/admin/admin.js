@@ -354,11 +354,17 @@ $("invite-form").addEventListener("submit", async (event) => {
   }
 });
 
-function openEmailCheck(newEmail, sentTo) {
-  $("email-check-note").textContent = sentTo.toLowerCase() === newEmail.toLowerCase()
-    ? `We sent a 6-digit code to ${sentTo} to check the new address. It works for 10 minutes.`
-    : `We sent a 6-digit code to ${sentTo}. Ask them for it to change their email to ${newEmail}. It works for 10 minutes.`;
+function openEmailCheck(newEmail, data) {
+  const both = Boolean(data.old_sent_to);
+  $("email-check-note").textContent = both
+    ? `We sent one code to ${data.sent_to} and another to ${data.old_sent_to}. Type both. They work for 10 minutes.`
+    : `We sent a 6-digit code to ${data.sent_to}. Ask them for it to change their email to ${newEmail}. It works for 10 minutes.`;
+  $("email-code-label").textContent = both ? `Code sent to ${data.sent_to}` : "Code";
+  $("email-old-code-label").textContent = `Code sent to ${data.old_sent_to}`;
+  $("old-code-box").hidden = !both;
+  $("email-old-code").required = both;
   $("email-code").value = "";
+  $("email-old-code").value = "";
   $("email-check").querySelector(".error").textContent = "";
   $("email-check").hidden = false;
   $("email-code").focus();
@@ -382,7 +388,7 @@ $("user-form").addEventListener("submit", async (event) => {
     form.hidden = true;
     if (data.next === "code") {
       $("users-note").textContent = "";
-      openEmailCheck(email, data.sent_to);
+      openEmailCheck(email, data);
     } else {
       $("users-note").textContent = `Saved ${email}`;
     }
@@ -399,7 +405,10 @@ $("email-check").addEventListener("submit", async (event) => {
   const form = event.target;
   busy(form, true);
   try {
-    const data = await call("/api/admin/users/email-code", { code: $("email-code").value });
+    const data = await call("/api/admin/users/email-code", {
+      code: $("email-code").value,
+      old_code: $("email-old-code").value,
+    });
     form.hidden = true;
     $("users-note").textContent = `Saved ${data.email}`;
     await refreshMe();

@@ -94,6 +94,11 @@ class CodeCheck(BaseModel):
     code: str
 
 
+class EmailCodes(BaseModel):
+    code: str
+    old_code: str = ""
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str
@@ -418,31 +423,49 @@ async def free_email(db, email: str, target: int) -> None:
         raise HTTPException(409, f"There is already a user with the email {email}")
 
 
-async def send_email_code(
+async def send_email_codes(
     db, mailer, user_id: int, target: int, old_email: str, new_email: str
-) -> tuple[str, str]:
-    token, code = await start_email_change(db, target, user_id, new_email)
-    if target == user_id:
-        to = new_email
-        subject = "Confirm your new gitrepo.co.nz email"
-        text = (
-            f"Your code to confirm this email address is {code}. "
-            "It works for 10 minutes. If you did not ask for this, ignore this email."
-        )
+) -> tuple[str, dict]:
+    mine = target == user_id
+    token, code, old_code = await start_email_change(
+        db, target, user_id, new_email, mine
+    )
+    if mine:
+        mails = [
+            (
+                new_email,
+                "Confirm your new gitrepo.co.nz email",
+                f"Your code to confirm this email address is {code}. "
+                "It works for 10 minutes. If you did not ask for this, "
+                "ignore this email.",
+            ),
+            (
+                old_email,
+                "Your gitrepo.co.nz email is about to change",
+                f"Your code to move your account to {new_email} is {old_code}. "
+                "It works for 10 minutes. If you did not ask for this, "
+                "change your password.",
+            ),
+        ]
+        sent = {"sent_to": new_email, "old_sent_to": old_email}
     else:
-        to = old_email
         asker = await find_email(db, user_id)
-        subject = "An admin wants to change your gitrepo.co.nz email"
-        text = (
-            f"{asker} wants to change the email of your gitrepo.co.nz account "
-            f"to {new_email}. Your code is {code}. It works for 10 minutes. "
-            f"Give this code to {asker} only if you agree."
-        )
+        mails = [
+            (
+                old_email,
+                "An admin wants to change your gitrepo.co.nz email",
+                f"{asker} wants to change the email of your gitrepo.co.nz account "
+                f"to {new_email}. Your code is {code}. It works for 10 minutes. "
+                f"Give this code to {asker} only if you agree.",
+            )
+        ]
+        sent = {"sent_to": old_email}
     try:
-        await mailer(to, subject, text)
+        for to, subject, text in mails:
+            await mailer(to, subject, text)
     except EmailFailed:
         raise HTTPException(502, "Could not send the code. Try again in a minute.")
-    return token, to
+    return token, sent
 
 
 @app.put("/api/admin/users/{email}")
@@ -476,16 +499,16 @@ async def admin_change_user(
         await record(db, user_id, "Changed user email", new_email, old_email, new_email)
         return {"next": "done"}
 
-    token, sent_to = await send_email_code(
+    token, sent = await send_email_codes(
         db, mailer, user_id, target, old_email, new_email
     )
     set_cookie(response, EMAIL_CHECK_COOKIE, token, LOGIN_CHECK_SECONDS)
-    return {"next": "code", "sent_to": sent_to}
+    return {"next": "code", **sent}
 
 
 @app.post("/api/admin/users/email-code", dependencies=LIMITED)
 async def confirm_email_change(
-    body: CodeCheck,
+    body: EmailCodes,
     response: Response,
     user_id: int = Depends(current_user),
     db=Depends(get_db),
@@ -493,7 +516,9 @@ async def confirm_email_change(
 ):
     change = None
     if email_check:
-        change = await finish_email_change(db, email_check, body.code.strip(), user_id)
+        change = await finish_email_change(
+            db, email_check, body.code.strip(), body.old_code.strip(), user_id
+        )
     if change is None:
         raise HTTPException(401, "Wrong or expired code")
     target, new_email = change
