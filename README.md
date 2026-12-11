@@ -20,6 +20,7 @@ Paste `https://github.com/owner/repo` and get a link like `gitrepo.co.nz/k3x9qa`
 **Login**
 - Password, then a 6-digit code by email. A device can be trusted for 30 days.
 - 10 single-use backup codes for when email does not work.
+- Forgot password: a 6-digit code by email sets a new password and logs out every session.
 - At most 5 login attempts a minute from one IP address.
 
 ## Architecture
@@ -67,6 +68,7 @@ Running costs are zero apart from the domain: everything runs on free plans.
 - **No GitHub token:** repos are checked through the public git endpoint, so there is no key to leak or quota to hit.
 - **Only hashes stored:** sessions, codes, invites and backup codes are SHA-256 hashes; a database copy cannot log anyone in.
 - **Future-proof passwords:** stored as `sha256$salt$hash`, so the algorithm can change later.
+- **Single-purpose codes:** login, password reset and account deletion codes are kept apart, so one cannot be used for another.
 - **Extra checks for risky actions:** account deletion needs password and email code; email changes need a code from the current address.
 - **Invite tokens stay private:** they sit after `#` in the URL, so they never reach the server or other sites.
 - **Self-cleaning database:** foreign keys plus a trigger tidy up after a user is deleted, even from the D1 console.
@@ -124,7 +126,7 @@ Settings the workflows need:
 | `links` | Code, repo owner and name, creator, holder |
 | `users` | Email, salted SHA-256 password hash, account type |
 | `sessions` | Hashed session tokens, 12 hours |
-| `login_codes`, `trusted_devices` | Email codes (10 minutes, 5 tries) and trusted devices (30 days) |
+| `login_codes`, `trusted_devices` | Email codes for login, password reset and account deletion (10 minutes, 5 tries) and trusted devices (30 days) |
 | `backup_codes` | Hashed single-use backup codes |
 | `invites` | Hashed invite tokens, 48 hours |
 | `email_changes` | Email changes waiting for a code |
@@ -146,7 +148,7 @@ It asks for an email and password and prints an `INSERT`. Run it in the D1 conso
 
 **Reset a lost password**
 
-Run the script again with the same email and copy the `sha256$...` value from its output:
+Use **Forgot password?** on the login page. If email does not work, use the console: run the script again with the same email and copy the `sha256$...` value from its output:
 
 ```sql
 UPDATE users SET password_hash = 'sha256$...' WHERE email = 'name@example.com';

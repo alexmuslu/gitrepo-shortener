@@ -14,6 +14,8 @@ PUBLIC = {
     ("POST", "/api/logout"),
     ("POST", "/api/invite/check"),
     ("POST", "/api/invite/accept"),
+    ("POST", "/api/password/reset-code"),
+    ("POST", "/api/password/reset"),
 }
 
 ROUTES = sorted(

@@ -29,3 +29,8 @@ async def find_session_user(db, token: str) -> int | None:
 async def delete_session(db, token: str) -> None:
     sql = "DELETE FROM sessions WHERE token_hash = ?"
     await db.prepare(sql).bind(hash_token(token)).run()
+
+
+async def end_all_sessions(db, user_id: int) -> None:
+    sql = "DELETE FROM sessions WHERE user_id = ?"
+    await db.prepare(sql).bind(user_id).run()
