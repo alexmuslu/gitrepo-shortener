@@ -1,5 +1,3 @@
-import re
-
 from test_admin_users import (
     NEW,
     NEW_PASSWORD,
@@ -21,38 +19,27 @@ def change(client, email, new_email):
     return client.put(f"/api/admin/users/{email}", json=body)
 
 
-def confirm(client, code, old_code=""):
-    body = {"code": code, "old_code": old_code}
-    return client.post("/api/admin/users/email-code", json=body)
+def confirm(client, code):
+    return client.post("/api/admin/users/email-code", json={"code": code})
 
 
-def code_for(mailer, address):
-    text = [text for to, subject, text in mailer.sent if to == address][-1]
-    return re.search(r"\d{6}", text).group()
+def wrong_code(mailer):
+    return "000000" if mailer.last_code() != "000000" else "111111"
 
 
-def my_codes(mailer):
-    return code_for(mailer, MINE), code_for(mailer, EMAIL)
-
-
-def wrong_code(code):
-    return "000000" if code != "000000" else "111111"
-
-
-def test_both_my_addresses_get_a_code(admin, mailer):
-    assert change(admin, EMAIL, MINE).json() == {
-        "next": "code",
-        "sent_to": MINE,
-        "old_sent_to": EMAIL,
-    }
-    assert [to for to, subject, text in mailer.sent[-2:]] == [MINE, EMAIL]
-    assert MINE in mailer.sent[-1][2]
+def test_my_current_address_gets_the_code(admin, mailer):
+    sent = len(mailer.sent)
+    assert change(admin, EMAIL, MINE).json() == {"next": "code", "sent_to": EMAIL}
+    assert len(mailer.sent) == sent + 1
+    to, subject, text = mailer.sent[-1]
+    assert to == EMAIL
+    assert MINE in text
     assert EMAIL in users(admin)
 
 
-def test_my_email_changes_after_both_codes(admin, mailer):
+def test_my_email_changes_after_the_code(admin, mailer):
     change(admin, EMAIL, MINE)
-    assert confirm(admin, *my_codes(mailer)).json() == {"email": MINE}
+    assert confirm(admin, mailer.last_code()).json() == {"email": MINE}
     assert admin.get("/api/me").json() == {"email": MINE}
     assert EMAIL not in users(admin)
 
@@ -87,34 +74,24 @@ def test_invited_user_email_changes_at_once(admin, mailer):
     assert accept(admin, token).status_code == 404
 
 
-def test_new_address_code_alone_does_not_change(admin, mailer):
+def test_wrong_code_does_not_change(admin, mailer):
     change(admin, EMAIL, MINE)
-    new_code, old_code = my_codes(mailer)
-    assert confirm(admin, new_code).status_code == 401
-    assert confirm(admin, new_code, wrong_code(old_code)).status_code == 401
-    assert EMAIL in users(admin)
-
-
-def test_old_address_code_alone_does_not_change(admin, mailer):
-    change(admin, EMAIL, MINE)
-    new_code, old_code = my_codes(mailer)
-    assert confirm(admin, wrong_code(new_code), old_code).status_code == 401
-    assert confirm(admin, old_code, new_code).status_code == 401
+    assert confirm(admin, wrong_code(mailer)).status_code == 401
     assert EMAIL in users(admin)
 
 
 def test_code_stops_working_after_five_wrong_tries(admin, mailer):
     change(admin, EMAIL, MINE)
-    new_code, old_code = my_codes(mailer)
+    code = mailer.last_code()
     for _ in range(5):
-        confirm(admin, wrong_code(new_code), old_code)
-    assert confirm(admin, new_code, old_code).status_code == 401
+        confirm(admin, wrong_code(mailer))
+    assert confirm(admin, code).status_code == 401
 
 
 def test_code_needs_the_cookie(admin, mailer):
     change(admin, EMAIL, MINE)
     admin.cookies.delete("email_check")
-    assert confirm(admin, *my_codes(mailer)).status_code == 401
+    assert confirm(admin, mailer.last_code()).status_code == 401
 
 
 def test_code_works_only_for_the_admin_who_asked(admin, mailer, db):
@@ -124,21 +101,21 @@ def test_code_works_only_for_the_admin_who_asked(admin, mailer, db):
         "UPDATE email_changes SET asked_by = (SELECT id FROM users WHERE email = ?)",
         (NEW,),
     )
-    assert confirm(admin, *my_codes(mailer)).status_code == 401
+    assert confirm(admin, mailer.last_code()).status_code == 401
 
 
 def test_expired_code_is_refused(admin, mailer, db):
     change(admin, EMAIL, MINE)
     sql = "UPDATE email_changes SET expires_at = datetime('now', '-1 minute')"
     db.conn.execute(sql)
-    assert confirm(admin, *my_codes(mailer)).status_code == 401
+    assert confirm(admin, mailer.last_code()).status_code == 401
 
 
 def test_email_taken_while_waiting(admin, mailer):
     change(admin, EMAIL, MINE)
-    codes = my_codes(mailer)
+    code = mailer.last_code()
     invite(admin, MINE)
-    assert confirm(admin, *codes).status_code == 409
+    assert confirm(admin, code).status_code == 409
     assert EMAIL in users(admin)
 
 
@@ -160,7 +137,7 @@ def test_change_is_recorded_after_the_code(admin, mailer):
     activity = admin.get("/api/admin/activity").json()["activity"]
     actions = [entry["action"] for entry in activity]
     assert "Changed user email" not in actions
-    confirm(admin, *my_codes(mailer))
+    confirm(admin, mailer.last_code())
     entry = admin.get("/api/admin/activity").json()["activity"][0]
     assert (entry["action"], entry["old"], entry["new"]) == (
         "Changed user email",
