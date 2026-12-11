@@ -74,7 +74,7 @@ def test_password_alone_only_sends_a_code(client, mailer):
 
 def test_right_code_signs_in(client, mailer):
     assert sign_in(client, mailer).status_code == 204
-    assert client.get("/api/me").json() == {"email": EMAIL}
+    assert client.get("/api/me").json()["email"] == EMAIL
 
 
 def test_session_cookie_is_safe(client, mailer):
@@ -150,7 +150,7 @@ def test_trusted_device_skips_the_code(client, mailer):
     client.post("/api/logout")
     assert login(client).json() == {"next": "done"}
     assert len(mailer.sent) == sent
-    assert client.get("/api/me").json() == {"email": EMAIL}
+    assert client.get("/api/me").json()["email"] == EMAIL
 
 
 def test_untrusted_device_still_needs_the_code(client, mailer):
@@ -169,6 +169,9 @@ def test_expired_trust_needs_the_code(client, mailer, db):
     db.conn.execute("UPDATE trusted_devices SET expires_at = datetime('now', '-1 minute')")
     assert login(client).json() == {"next": "code"}
 
+def test_me_shows_the_account_type(client, mailer):
+    sign_in(client, mailer)
+    assert client.get("/api/me").json() == {"email": EMAIL, "account_type": "admin"}
 
 def test_me_needs_a_session(client):
     assert client.get("/api/me").status_code == 401

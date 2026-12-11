@@ -8,7 +8,7 @@ CUSTOM_CODE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,8}[a-z0-9])?")
 RESERVED = {
     "admin", "api", "health", "login", "logout", "docs", "redoc", "openapi",
     "static", "assets", "robots", "sitemap", "favicon", "security", "well-known",
-    "github", "gitrepo", "support", "help", "www",
+    "github", "gitrepo", "support", "help", "www", "dashboard", "invite", "reset", "check", "panel",
 }
 
 

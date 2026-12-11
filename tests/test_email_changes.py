@@ -40,7 +40,7 @@ def test_my_current_address_gets_the_code(admin, mailer):
 def test_my_email_changes_after_the_code(admin, mailer):
     change(admin, EMAIL, MINE)
     assert confirm(admin, mailer.last_code()).json() == {"email": MINE}
-    assert admin.get("/api/me").json() == {"email": MINE}
+    assert admin.get("/api/me").json()["email"] == MINE
     assert EMAIL not in users(admin)
 
 
@@ -61,7 +61,7 @@ def test_other_admin_email_changes_after_their_code(admin, mailer):
     admin.cookies.clear()
     login(admin, THEIRS, NEW_PASSWORD)
     send_code(admin, mailer.last_code())
-    assert admin.get("/api/me").json() == {"email": THEIRS}
+    assert admin.get("/api/me").json()["email"] == THEIRS
 
 
 def test_invited_user_email_changes_at_once(admin, mailer):

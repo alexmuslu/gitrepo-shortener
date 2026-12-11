@@ -1,0 +1,4 @@
+/login/ /login 301
+/login /dashboard/ 200
+/admin /dashboard/ 301
+/admin/* /dashboard/:splat 301

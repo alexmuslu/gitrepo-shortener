@@ -250,7 +250,7 @@ async def target_user(db, email: str) -> int:
 
 async def send_invite(db, mailer, request: Request, user_id: int, email: str) -> bool:
     token = await create_invite(db, user_id)
-    link = f"{request.base_url}admin/invite/#token={token}"
+    link = f"{request.base_url}dashboard/invite/#token={token}"
     try:
         await mailer(
             email,
@@ -680,7 +680,10 @@ async def logout(
 
 @app.get("/api/me")
 async def me(user_id: int = Depends(current_user), db=Depends(get_db)):
-    return {"email": await find_email(db, user_id)}
+    return {
+        "email": await find_email(db, user_id),
+        "account_type": await find_account_type(db, user_id),
+    }
 
 
 @app.post("/api/me/delete-code", dependencies=LIMITED)
