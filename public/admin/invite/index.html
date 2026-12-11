@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <title>Set your password · gitrepo.co.nz</title>
+    <link rel="icon" href="../../favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&display=swap">
+    <link rel="stylesheet" href="../admin.css">
+</head>
+
+<body>
+    <main class="narrow">
+        <h1>gitrepo<span>.co.nz/</span><br>admin</h1>
+        <p id="intro">Checking your invite…</p>
+        <form id="invite-form" hidden>
+            <input id="username" type="email" autocomplete="username" hidden>
+            <label for="password">New password</label>
+            <input id="password" type="password" autocomplete="new-password" required>
+            <label for="again">Password again</label>
+            <input id="again" type="password" autocomplete="new-password" required>
+            <p>10-128 characters with a lowercase letter, an uppercase letter, a digit and a symbol. No spaces.</p>
+            <button class="wide">Set password</button>
+            <p class="error" role="alert"></p>
+        </form>
+        <p id="done" hidden>Your password is set. <a href="../">Login</a></p>
+    </main>
+    <script src="invite.js" type="module"></script>
+</body>
+
+</html>

@@ -12,6 +12,7 @@ class FakeD1:
     def __init__(self):
         self.conn = sqlite3.connect(":memory:", check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA foreign_keys = ON")
         for migration in sorted(MIGRATIONS.glob("*.sql")):
             self.conn.executescript(migration.read_text())
 
@@ -29,6 +30,10 @@ class FakeStatement:
     async def first(self, column):
         rows = self.conn.execute(self.sql, self.args).fetchall()
         return rows[0][column] if rows else None
+
+    async def run(self):
+        self.conn.execute(self.sql, self.args)
+        self.conn.commit()
 
 
 @pytest.fixture

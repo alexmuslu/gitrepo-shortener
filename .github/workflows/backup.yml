@@ -1,0 +1,46 @@
+name: Back up the database
+
+on:
+  schedule:
+    - cron: "17 14 * * 6"
+  workflow_dispatch:
+  push:
+    branches: ["v*"]
+    paths: [".github/workflows/backup.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install packages
+        run: uv sync --locked
+
+      - name: Export the production database
+        run: uv run pywrangler d1 export gitrepo-shortener-prod --env prod --remote --output backup.sql
+
+      - name: Encrypt the backup
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$BACKUP_PASSPHRASE"
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            --output backup.sql.gpg backup.sql
+          rm backup.sql
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prod-backup-${{ github.run_number }}
+          path: backup.sql.gpg
+          retention-days: 90
+          if-no-files-found: error

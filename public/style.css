@@ -109,3 +109,16 @@ a { color: var(--focus); text-underline-offset: .2em; }
 
 @media (max-width: 34rem) { form { flex-direction: column; } input { flex: none; } }
 @media (prefers-reduced-motion: reduce) { .slots.filled span { animation: none; } }
+
+.login {
+  position: absolute;
+  top: clamp(1rem, 3vw, 2rem);
+  right: clamp(1rem, 3vw, 2rem);
+  padding: .45rem 1rem;
+  border: 3px solid var(--border);
+  border-radius: .5rem;
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: none;
+}
+.login:hover { border-color: var(--muted); }
