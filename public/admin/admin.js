@@ -226,7 +226,7 @@ function openCheck(next) {
   $("check-note").textContent = useBackup
     ? "We could not send the email. Use one of your backup codes."
     : `We sent a 6-digit code to ${$("email").value.trim()}. It works for 10 minutes.`;
-  $("code-label").textContent = useBackup ? "Backup code" : "Sign-in code";
+  $("code-label").textContent = useBackup ? "Backup code" : "Login code";
   $("code").classList.toggle("code", !useBackup);
   $("code").value = "";
   $("use-backup").hidden = useBackup;
@@ -448,7 +448,7 @@ $("forget").addEventListener("click", async () => {
   const note = document.querySelector("#tab-security .note");
   try {
     await call("/api/trusted-devices/forget", {});
-    note.textContent = "All devices are forgotten. You stay signed in here.";
+    note.textContent = "All devices are forgotten. You stay logged in here.";
   } catch (error) {
     note.textContent = error.message;
   }

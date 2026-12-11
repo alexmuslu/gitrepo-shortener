@@ -18,23 +18,23 @@
 <body>
     <main>
         <section id="sign-in" class="screen narrow" hidden>
-            <h1>gitrepo<span>.co.nz/</span><br>admin</h1>
-            <p>Sign in to manage links.</p>
+            <h1>gitrepo<span>.co.nz/</span><br>login</h1>
+            <p>Log in to your account.</p>
             <form id="sign-in-form">
                 <label for="email">Email</label>
                 <input id="email" type="email" autocomplete="username" required>
                 <label for="password">Password</label>
                 <input id="password" type="password" autocomplete="current-password" required>
-                <button class="wide">Sign in</button>
+                <button class="wide">Login</button>
                 <p class="error" role="alert"></p>
             </form>
         </section>
 
         <section id="check" class="screen narrow" hidden>
-            <h1>gitrepo<span>.co.nz/</span><br>admin</h1>
+            <h1>gitrepo<span>.co.nz/</span><br>login</h1>
             <p id="check-note"></p>
             <form id="check-form">
-                <label for="code" id="code-label">Sign-in code</label>
+                <label for="code" id="code-label">Login code</label>
                 <input id="code" class="code" autocomplete="one-time-code" required>
                 <label class="check"><input id="trust" type="checkbox" checked> Trust this device for 30 days</label>
                 <button class="wide">Confirm</button>
@@ -49,9 +49,9 @@
         <section id="panel" class="screen" hidden>
             <div class="top">
                 <h1>gitrepo<span>.co.nz/</span>admin</h1>
-                <button type="button" id="sign-out" class="plain small">Sign out</button>
+                <button type="button" id="sign-out" class="plain small">Logout</button>
             </div>
-            <p class="who">Signed in as <span id="who"></span></p>
+            <p class="who">Logged in as <span id="who"></span></p>
 
             <nav class="tabs" role="tablist">
                 <button type="button" role="tab" data-tab="links">Links</button>
