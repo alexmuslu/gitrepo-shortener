@@ -1,6 +1,7 @@
 import secrets
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -54,6 +55,12 @@ from users import (
 )
 
 app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://vinsi.co", "https://www.vinsi.co"],
+    allow_methods=["POST"],
+    allow_headers=["Content-Type"],
+)
 
 SESSION_COOKIE = "session"
 SESSION_SECONDS = 12 * 60 * 60
